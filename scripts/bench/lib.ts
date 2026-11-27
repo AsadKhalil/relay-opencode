@@ -141,3 +141,12 @@ export function table(totals: Map<Side, SideTotal>, { limits = true }: { limits?
 export function tabQuery(from: string, to: string, folder: string, relay: 'on' | 'off') {
   return { from, to, tzOffsetMinutes: 0, timeZone: null, search: '', provider: null, effort: null, mode: null, relay, kind: 'any' as const, project: folder };
 }
+
+/** For each request (assistant entry) of a chat, the number of the person's message or finished summary it answers, counted from 0: how a usage record groups them. */
+export function turnsOf(context: readonly { type?: unknown; status?: unknown }[]): number[] {
+  let turn = -1;
+  return context.flatMap(entry => {
+    if (entry.type === 'user' || (entry.type === 'compaction' && entry.status === 'completed')) turn++;
+    return entry.type === 'assistant' ? [turn] : [];
+  });
+}

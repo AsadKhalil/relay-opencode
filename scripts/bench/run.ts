@@ -14,7 +14,7 @@ import { parseArgs, promisify } from 'node:util';
 import { OpenCode } from '@opencode/client/promise';
 import { formatUsd, parseUsd, usdString } from '../../src/costs.js';
 import { isProject, permissionAnswer, resetFolder } from './folder.js';
-import { DENIED_TOOLS, MONTH, monthShare, nextFits, ownChoiceProblem, requestCost, shares, SIDES, stopReason, tabQuery, type Cost, type Side, type Tokens } from './lib.js';
+import { DENIED_TOOLS, MONTH, monthShare, nextFits, ownChoiceProblem, requestCost, shares, SIDES, stopReason, tabQuery, turnsOf, type Cost, type Side, type Tokens } from './lib.js';
 import { restoreSettings } from './relay-settings.js';
 
 const execFile = promisify(execFileCallback);
@@ -123,7 +123,7 @@ async function check(): Promise<void> {
   console.log(problems.length > 0 ? `NOT READY:\n- ${problems.join('\n- ')}` : `PASS: OpenCode ${opencodeVersion}; the folder ${folder} is a project; ${STRONG.id} and ${CHEAP.id} are enabled; ${DECIDER.id} can decide; ${version}; each of ${tasks.length} stubs fails its tests`);
 }
 
-type Entry = { model: string; agent: string; tokens: Tokens; openCodeCost: number; cost: string; month: string; priced: boolean; created: number; completed: number | null; error: unknown };
+type Entry = { model: string; agent: string; turn?: number; tokens: Tokens; openCodeCost: number; cost: string; month: string; priced: boolean; created: number; completed: number | null; error: unknown };
 type Chat = { task: string; side: Side; sessionID: string; passed: boolean; testTail: string; seconds: number; stopped: string | null; entries: Entry[]; decisions: { mode: string | null; model: string | null; confidence: number | null; note: string | null }[] };
 
 /** Waits until the chat has gone idle after `before` entries, answering its permission questions meanwhile. Returns why it gave up, or null. */
@@ -188,7 +188,9 @@ async function runChat(task: string, side: Side, prices: Map<string, Cost>, left
   } finally {
     if (on) await rpc.setRelayChat({ sessionID, on: false }, options).catch(() => {});
   }
-  const entries = items(await client.session.context({ sessionID })).filter(entry => entry.type === 'assistant').map(entry => entryOf(entry, prices));
+  // Each request keeps the number of the message it answers, so the usage tab's records can be rebuilt from the results.
+  const context = items(await client.session.context({ sessionID })), turns = turnsOf(context);
+  const entries = context.filter(entry => entry.type === 'assistant').map((entry, at) => ({ ...entryOf(entry, prices), turn: turns[at] }));
   stopped ??= stopReason(entries);
   const decisions = items((await rpc.getRelayDecisions({}, options)).decisions).filter(record => record.sessionID === sessionID).reverse()
     .map(record => ({ mode: record.mode, model: record.model, confidence: record.confidence, note: record.note }));

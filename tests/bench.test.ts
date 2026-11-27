@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isProject, permissionAnswer, resetFolder, TEST_CONFIG } from '../scripts/bench/folder.js';
 import { formatUsd, parseUsd } from '../src/costs.js';
-import { cacheAlive, commonChats, DENIED_TOOLS, limitShare, monthShare, nextFits, ownChoiceProblem, requestCost, sideTotals, stopReason, table, tabQuery, type ChatResult, type Cost } from '../scripts/bench/lib.js';
+import { cacheAlive, commonChats, DENIED_TOOLS, limitShare, monthShare, nextFits, ownChoiceProblem, requestCost, sideTotals, stopReason, table, tabQuery, turnsOf, type ChatResult, type Cost } from '../scripts/bench/lib.js';
 import { restoreSettings } from '../scripts/bench/relay-settings.js';
 
 // The proof test's exercises (scripts/bench/tasks): Exercism's Python exercises, as Aider's polyglot benchmark chose them.
@@ -231,4 +231,9 @@ test('a request read its chat from the cache when 90% or more of its prompt was 
 test('the tab question for a bench run names its folder and the Relay side', () => {
   const a = '2026-11-27T10:00:00.000Z', b = '2026-11-27T12:00:00.000Z';
   assert.deepEqual(tabQuery(a, b, 'C:/x/relay-bench', 'on'), { from: a, to: b, tzOffsetMinutes: 0, timeZone: null, search: '', provider: null, effort: null, mode: null, relay: 'on', kind: 'any', project: 'C:/x/relay-bench' });
+});
+
+test('each request is numbered by the message or summary it answers, as a usage record groups them', () => {
+  const context = [{ type: 'user' }, { type: 'assistant' }, { type: 'assistant' }, { type: 'user' }, { type: 'assistant' }, { type: 'compaction', status: 'completed' }, { type: 'assistant' }, { type: 'compaction', status: 'running' }, { type: 'assistant' }];
+  assert.deepEqual(turnsOf(context), [0, 0, 1, 2, 2]);
 });

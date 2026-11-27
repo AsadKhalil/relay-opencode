@@ -1623,3 +1623,54 @@ The real-host smoke (`npm run smoke:host:model`) on the stock OpenCode 2.3.0 CLI
 - The Relay filter still splits the first chat: 3 replies with a Relay part, 1 without.
 - The model list answered within the two seconds the tab allows, so the switching part was there.
 - Not tested: real models, a real cache, a real decider's cost, the panel in Desktop, and OpenCode 2.4.x.
+
+## 2026-11-27 (evening) — Relay switching in the owner's OpenCode: the install, the login prices, and Go run a (Windows 11; Desktop 2.4.2)
+
+**Leave given.** The owner said "yes please install version and do extenisve testing to count how many switches it done price is calcualting correclty": install this build in their OpenCode, and Go runs of Relay off and one model a mode to check the switching tab. It covers those steps only.
+
+**The install (20:42 UTC).**
+- The route: a fixed copy, because no npm release was asked for. A packed build of `b165fcd` was installed into the fixed copy's folder under the OpenCode config folder. Its `dist` files match the build by hash.
+- The owner's `opencode.json` was backed up to `opencode.json.before-relay-3`. Its one Relay entry changed from `relay-opencode@0.2.2` to the fixed copy's path; the other six plugins are untouched.
+- The running service (started 19:11 UTC) did not restart. It loaded Relay from the fixed copy at 20:42:13, for each open folder, with no error or warning.
+- The panel still says 0.2.2 beside Refresh, as npm's 0.2.2 does. The switching plate is how to tell this build apart.
+
+**The login prices, on the owner's own records (read-only).**
+- The usage tab's last 7 days, every project: 210 replies, none left without a price. Artificial Analysis's credit was shown.
+- 12 of them were Sonnet through the Claude login, which lists no price. The tab priced them at Artificial Analysis's $2 in, $10 out, $0.10 cache read and $2.50 cache write a million (a key is saved): **$0.5060138**.
+- A sum by hand of the same tokens at those prices: **$0.5060138**. The same to the last digit.
+- Not tested: OpenRouter's prices with no key saved (unit tests only), and a Codex login.
+
+**Go runs a and b (20:45 to 21:31 UTC).**
+- `scripts/bench/run.ts --plan go --sides off,on-one --budget 30`, started through WMI, in `relay-bench` (open in Desktop).
+- The models: Kimi K3.1 Pro starts every chat and plans and reviews; GLM-5.3 Flash builds; the free `jev-1.13-free` decides.
+- Run a took the first three exercises and run b took `book-store` and `bowling`. Each stopped at its budget: 27.7% and 26.8% of a 5-hour window. `forth` was not run.
+- Each run put the owner's Relay settings back (checked, revisions 102 and 105).
+- Before it put the settings back, the runner read the usage tab's answer for its chats, so the Plan view named Kimi. Each request now carries the number of the message it answers, so the tab's records can be rebuilt from the results.
+
+| Run | Exercise | Relay off: tests, list cost | One model a mode: tests, list cost | Switches | Tab: without switching |
+| --- | --- | --- | --- | --- | --- |
+| a | affine-cipher | passed, $0.188762 | passed, $0.08904432 | 3 | $0.1130388 |
+| a | variable-length-quantity | passed, $0.1431356 | passed, $0.07076679 | 3 | $0.0722972 |
+| a | wordy | failed, $0.243916 | failed, $0.10743015 | 3 | $0.1326976 |
+| b | book-store | failed, $0.1800512 | passed, $0.12049774 | 3 | $0.1640804 |
+| b | bowling | passed, $0.3297648 | passed, $0.20219287 | 3 | $0.4149588 |
+| | **Together** | **3 of 5, $1.0856296** | **4 of 5, $0.58993187** | **15** | **$0.8970728** |
+
+**The tab against a count by hand** (`scripts/bench/tab-check.ts`, from the runner's own record of every request):
+- **Switches: the same.** 15 in all: 10 to Flash and 5 to Kimi, three in each chat (build, review, fix). They were counted three ways: the tab, Relay's own records, and the model of each request.
+- **Spent: the same.** On each run, and for each model ($0.2518372 and $0.01540406 in run a; $0.2827272 and $0.03996341 in run b). The decider cost $0.
+- **Without switching: the same.** In both views, which agree because Kimi is both each chat's start model and the Plan model. Each chat was compared from its first move on, at Kimi's listed prices, with the cache correction.
+- No chat went uncompared, and no reply was left out.
+
+**The estimate beside the real Relay-off chats.** These are two different sets of chats, so this checks the estimate; it is not a pass or fail.
+
+| | Run a | Run b | Together |
+| --- | --- | --- | --- |
+| The tab: saved | $0.0508 (15.9%) | $0.2563 (44.2%) | $0.3071 (34.2%) |
+| Relay off, spent | $0.5758 | $0.5098 | $1.0856 |
+| One model a mode, spent | $0.2672 | $0.3227 | $0.5899 |
+| Real difference | $0.3086 (53.6%) | $0.1871 (36.7%) | $0.4957 (45.7%) |
+
+- In run a, the estimate was well under the real difference. On the Relay-off side Kimi built the code itself and reasoned about twice as much as Flash did: 8,058, 5,535 and 12,373 reasoning tokens against 4,374, 2,738 and 6,007. The tab prices the tokens Relay's chats used, so it cannot see that.
+- In run b, the estimate was above the real difference. `bowling` on one model a mode took 17 requests, against 15 with Relay off.
+- **Not tested:** `forth`; more than one run of each exercise; Desktop's panel drawing these numbers (the owner can open it); OpenRouter's prices with no key saved; a Codex login.

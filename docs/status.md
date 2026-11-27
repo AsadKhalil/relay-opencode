@@ -45,7 +45,8 @@ Details are in the [compatibility findings](compatibility.md) and the [change lo
   - The Plan view uses your Plan model as it is set now, for the whole range.
   - A chat from before this version can lack a default model, so the Default view leaves it out and counts it.
   - Decisions made before this version have no cost on record.
-  - It has run on a real OpenCode 2.3.0 with mock models only (27 Nov 2026), not yet on Go or in Desktop.
+  - It counts cost only. The other model would have used different tokens. On Go (27 Nov 2026), over five exercises, it showed 34% saved where the real Relay-off chats cost 46% more. One run was under (16% against 54%) and one over (44% against 37%).
+  - Checked on 27 Nov 2026 with mock models on OpenCode 2.3.0, and on Go in the owner's OpenCode (Desktop 2.4.2). There its switches, spent and without switching matched a count by hand exactly. Desktop's own drawing of the plate has not been looked at.
 - Decision requests are not counted against any budget.
 - The cost check is arithmetic on listed prices and the guesses named in [When Relay saves money](saving-money.md). It has not been checked against a provider's bill. It counts a cache as lasting five minutes, unless OpenCode lists a cache time for the model (`cache.ttl` in the provider's or the model's `settings`); cache warming is not read.
 - A model with no listed price gets no cost check and shows no cost. Claude through OpenCode's Claude Agent provider with a subscription login is such a model: Relay follows your line every time. On that route a cache also lasted longer than the five minutes Relay counts with.
