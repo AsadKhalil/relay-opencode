@@ -20,6 +20,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { OpenCode } from '@opencode/client/promise';
+import { pillView } from '../dist/relay-view.js';
 
 const execFile = promisify(execFileCallback);
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,6 +52,8 @@ const mock = createHttpServer((req, res) => {
       // The mock decider, in the System One format that OpenCode's own free decision model uses: one answer for each question, by its name.
       const questions = Object.entries(input.questions ?? {});
       asked.push(Object.fromEntries(questions.map(([name, question]) => [name, Object.keys(question.criteria ?? {})])));
+      // A decider whose account has no credit left answers this way (the owner's, 26 to 28 Nov).
+      if (decision.fail) { res.writeHead(402, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: { message: decision.fail, type: 'insufficient_balance' } })); }
       const answers = Object.fromEntries(questions.map(([name, question]) => {
         const keys = Object.keys(question.criteria ?? {}), choice = name === 'mode' ? decision.mode : decision.line;
         return [name, { type: 'choice', choice, probabilities: Object.fromEntries(keys.map(key => [key, key === choice ? 0.93 : 0.07 / Math.max(1, keys.length - 1)])), confidence: 0.93 }];
@@ -254,6 +257,18 @@ try {
   await relay('on');
   const plain = await turn('switch on, a plain message, the line of the cheaper model', { mode: 'execute', line: '2' }, { prompt: 61_000, cached: 60_505 }, () => server.client.session.prompt({ sessionID: long.id, text: 'And one more rename.' }));
   assert.deepEqual([plain.model, plain.note, requests.at(-1).model, plain.reply.requests, plain.reply.fresh, plain.reply.cached], ['smoke/model-big', stayed, 'model-big', 1, 495, 60_505]);
+  // A decider with no credit left: the message still goes once, to the chat's own model, the chat stays as it was, and the pill says why.
+  const pill = async () => pillView(await rpc().getRelayChat({ sessionID: long.id }, options));
+  assert.equal((await pill()).label, 'Relay on', 'before the failure');
+  const broke = await turn('switch on, the decider has no credit left', { fail: 'Insufficient balance. Top up your credits.' }, { prompt: 61_500, cached: 61_005 }, () => server.client.session.prompt({ sessionID: long.id, text: 'Go on.' }));
+  const failedPill = await pill(), still = await server.client.session.get({ sessionID: long.id });
+  note('the pill after the failure', { label: failedPill.label, rows: failedPill.rows.map(row => row.label), note: broke.note });
+  assert.deepEqual([broke.mode, broke.model, requests.at(-1).model, still.agent, still.model?.id], [null, null, 'model-big', 'build', 'model-big']);
+  assert.match(broke.note ?? '', /^the decider gave no answer: .*Insufficient balance/);
+  assert.deepEqual([failedPill.label, failedPill.tone, failedPill.rows.map(row => row.id)], ['Relay on · decider failed', 'warning', ['toggle', 'decider', 'last']]);
+  // The next answer clears it.
+  await turn('switch on, the decider answers again', { mode: 'execute', line: '1' }, { prompt: 62_000, cached: 61_505 }, () => server.client.session.prompt({ sessionID: long.id, text: 'And go on again.' }));
+  assert.equal((await pill()).label, 'Relay on', 'a later answer clears the warning');
   await relay('off');
 
   // A reply in which the model first reads a file takes two requests, and is counted as two.
@@ -308,7 +323,7 @@ try {
   assert.equal(listed?.features?.tui, true, `the host does not list Relay's terminal part: ${JSON.stringify(listed)}`);
 
   const version = (await execFile(cli, ['--version'], { timeout: 20_000, env: isolated })).stdout.trim();
-  console.log(`PASS: on stock ${version} (${process.platform}) the packed plugin loaded from node_modules; /relay with no decider sent one message to the chat's own mock model and recorded it and what its reply took; /relay on kept the switch across a restart and placed each plain message once; /relay off stopped it; with a mock decider, /relay switched the agent and the model, a chat too long for a model was not offered it, a step down that did not pay left the chat on its model, and each record says what the reply took: the model that answered, every request added up, and that model's listed prices; usage by model added up every reply, the usage tab counted one switch to each model of the long chat, and the host lists Relay's terminal part`);
+  console.log(`PASS: on stock ${version} (${process.platform}) the packed plugin loaded from node_modules; /relay with no decider sent one message to the chat's own mock model and recorded it and what its reply took; /relay on kept the switch across a restart and placed each plain message once; /relay off stopped it; with a mock decider, /relay switched the agent and the model, a chat too long for a model was not offered it, a step down that did not pay left the chat on its model, a decider with no credit left (HTTP 402) left the chat as it was and the pill said so until the next answer, and each record says what the reply took: the model that answered, every request added up, and that model's listed prices; usage by model added up every reply, the usage tab counted one switch to each model of the long chat, and the host lists Relay's terminal part`);
   for (const line of observed) console.log(`OBSERVED ${line}`);
   console.log('LIMIT: mock models and a mock decider only, so the tokens, prices and cache reads are what the mock reported, not what a provider charged; no real cache, no helper, and no Desktop panel was exercised');
 } catch (error) {
