@@ -1,7 +1,7 @@
 import type { ModelCostView } from './inventory.js';
 import { modelName, type Decision, type Prices, type Reply, type UsageRow } from './relay-store.js';
 import { modeLabel } from './router.js';
-import { MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS } from './decider.js';
+import { deciderFailed, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS } from './decider.js';
 import { costOf, formatUsd, parseUsd } from './costs.js';
 import type { ModelChoice } from './settings.js';
 import type { IndexHint } from './standings.js';
@@ -239,14 +239,16 @@ type PillRow = { id: 'toggle' | 'decider' | 'last'; label: string; tone?: 'warni
  * With no decider chosen Relay switches nothing, so the pill says so; switched on, its capsule says it too, with a warning icon.
  */
 export function pillView(state: { on: boolean; last: (Shown & Pick<Decision, 'kind'>) | null; decider: boolean }): { label: string; icon?: 'circle-exclamation'; tone: 'success' | 'warning' | undefined; rows: PillRow[] } {
-  const { on, last, decider } = state, unswitched = last !== null && last.model === null, warn = on && !decider;
+  // A decider that did not answer the chat's last message (no credit left, say: 27 Nov) is as loud as no decider; the next answer clears it.
+  const { on, last, decider } = state, unswitched = last !== null && last.model === null, failed = decider && last !== null && deciderFailed(last.note), warn = on && (!decider || failed);
   return {
-    label: on ? (decider ? 'Relay on' : 'Relay on · no decider') : 'Relay off',
+    label: on ? (!decider ? 'Relay on · no decider' : failed ? 'Relay on · decider failed' : 'Relay on') : 'Relay off',
     ...(warn ? { icon: 'circle-exclamation' as const } : {}),
     tone: warn ? 'warning' : on ? 'success' : undefined,
     rows: [
       { id: 'toggle', label: on ? 'Turn Relay off for this chat' : 'Turn Relay on for this chat' },
       ...(decider ? [] : [{ id: 'decider' as const, label: 'No decider chosen, so Relay switches nothing. Open Relay to choose one.', tone: 'warning' as const }]),
+      ...(failed ? [{ id: 'decider' as const, label: 'The decider did not answer the last message, so this chat stayed as it was. Open Relay to choose another one.', tone: 'warning' as const }] : []),
       { id: 'last', label: last === null ? 'No choice in this chat yet.' : decisionLine(last), ...(unswitched ? { tone: 'warning' as const } : {}) },
     ],
   };

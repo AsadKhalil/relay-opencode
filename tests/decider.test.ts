@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDecisionRequest, capText, decide, firstRequest, lastReply, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS, TIMEOUT_MS, withoutHome, type DecideInput, type FileFact } from '../src/decider.js';
+import { buildDecisionRequest, capText, decide, deciderFailed, firstRequest, lastReply, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS, TIMEOUT_MS, withoutHome, type DecideInput, type FileFact } from '../src/decider.js';
 
 const judge = { providerID: 'd', id: 'judge', variant: null };
 const chat: DecideInput = { kind: 'chat', text: 'fix the login test', agent: 'plan', files: [{ name: 'a.txt', bytes: 2048 }], images: 0, lines: {} };
@@ -166,6 +166,13 @@ test('anything else counts as no answer', async () => {
   assert.equal(await none(async () => ({ answers: [{ type: 'error', name: 'mode', reason: 'refused' }] })), 'the decider gave no answer: refused');
   for (const bad of [reply('unsure', 0.9), reply(true, 0.9), reply('plan', 1.2), reply('plan', -0.1), reply('plan', Number.NaN), reply('plan', '0.9'), { answers: [] }, { answers: [null] }, { answers: [{ ...choice('mode', 'plan', 0.9), name: 'other' }] }, { answers: [{ ...choice('mode', 'plan', 0.9), type: 'score' }] }, null, 'plan', undefined])
     assert.equal(await none(async () => bad), "the decider's answer could not be read");
+});
+
+test('the pill can tell each way the decider fails from every other note', async () => {
+  const reason = async (decisions: () => Promise<unknown>, limitMs?: number) => (await decide({ decisions }, judge, chat, limitMs) as { reason: string }).reason;
+  const failures = [await reason(async () => { throw new Error('Insufficient balance'); }), await reason(async () => null), await reason(() => new Promise(() => {}), 10)];
+  for (const note of failures) assert.ok(deciderFailed(note), note);
+  for (const note of [null, 'no decider chosen', 'the chat was still busy after 0.3 seconds', 'no line fits clearly, so the first model is picked']) assert.equal(deciderFailed(note), false, String(note));
 });
 
 test('it gives up after the time limit and ignores a late answer and a late failure', async () => {

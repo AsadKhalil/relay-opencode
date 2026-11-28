@@ -193,6 +193,9 @@ export async function within<T>(work: () => T | Promise<T>, ms: number): Promise
   finally { clearTimeout(timer); }
 }
 
+/** Whether a record's note says the decider was asked and did not help: one of the three reasons `read` and `decide` give, perhaps after another note. */
+export const deciderFailed = (note: string | null): boolean => note !== null && /(^|; )the decider( gave no answer|'s answer could not be read| took longer than)/.test(note);
+
 /** Asks the decider once and never throws. A late answer and a late failure are both dropped. */
 export async function decide(host: DecisionsHost, decider: ModelChoice | null, input: DecideInput, timeoutMs = TIMEOUT_MS): Promise<DeciderAnswer> {
   if (!decider) return { kind: 'none', reason: 'no decider chosen', ms: 0 };

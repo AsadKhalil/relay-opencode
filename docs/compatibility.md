@@ -1674,3 +1674,14 @@ The real-host smoke (`npm run smoke:host:model`) on the stock OpenCode 2.3.0 CLI
 - In run a, the estimate was well under the real difference. On the Relay-off side Kimi built the code itself and reasoned about twice as much as Flash did: 8,058, 5,535 and 12,373 reasoning tokens against 4,374, 2,738 and 6,007. The tab prices the tokens Relay's chats used, so it cannot see that.
 - In run b, the estimate was above the real difference. `bowling` on one model a mode took 17 requests, against 15 with Relay off.
 - **Not tested:** `forth`; more than one run of each exercise; Desktop's panel drawing these numbers (the owner can open it); OpenRouter's prices with no key saved; a Codex login.
+
+## 2026-11-28 — "auto switch is not working" in the owner's OpenCode (Windows 11; Desktop 2.4.2; this build as a fixed copy)
+
+**What was read.** OpenCode's log, and a copy of the service's database: Relay's settings, its decisions and usage records, and the one chat's messages (agent, model, the person's short messages). The copy was deleted afterwards. Nothing was written to the owner's profile.
+
+**Found.**
+- The switch ran on every message of that chat. The owner's decider, `opencode/gemini-decision-1`, is paid from OpenCode Models credits, and since 26 Nov 19:26 UTC every request has failed with "Insufficient balance" (OpenCode Go does not cover it). Relay left the chat as it was each time, as designed; the reason was only in the panel's Last choice line.
+- One message, "subagent" (27 Nov 21:25 UTC, an answer to "Which execution approach do you want?"), came during Go run b. It was placed with the bench's settings: the free decider said Plan at 0.88, and the chat moved from build on DeepSeek Flash to plan on Kimi, a model not in the owner's settings. The chat then stayed in Plan, because the owner's decider could not answer any later message.
+- The fix in this build: the pill reads **Relay on · decider failed** while the chat's last message got no answer from the decider. AGENTS.md now says to keep Relay out of the owner's other chats during a bench run.
+
+**Not tested:** the pill's new look in Desktop (the owner's copy is not updated); a decider that answers "subagent" after that question with the owner's own settings.
