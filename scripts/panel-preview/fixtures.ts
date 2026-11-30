@@ -104,7 +104,7 @@ export function rpcFor(state: 'set' | 'empty' | 'retired', directory: string) {
   return {
     listModels: () => later({ directory, models: chat }),
     getRelay: () => later(view()),
-    saveRelay: (input: { modes: typeof settings.modes; decider: typeof settings.decider }) => { current = { revision: current.revision + 1, modes: input.modes, decider: input.decider } as typeof current; return later(view()); },
+    saveRelay: (input: { modes: typeof settings.modes; decider: typeof settings.decider; backup?: typeof settings.decider }) => { const backup = input.backup === undefined ? (current as { backup?: unknown }).backup : input.backup; current = { revision: current.revision + 1, modes: input.modes, decider: input.decider, ...(backup ? { backup } : {}) } as typeof current; return later(view()); },
     listIntelligence: () => later({ directory, source: 'Artificial Analysis Intelligence Index, from Artificial Analysis; where its list has none, OpenRouter\'s copy of the same index', fetchedAt: ago(30), note: null, scores }),
     getOwnChoice: () => later({ directory, modes: { plan: null, execute: current.modes.execute.length > 1 && current.modes.execute.every(item => !item.useFor) ? { kind: 'ranked', strongest: 'opencode-go/kimi-k3.1-pro#low', cheapest: 'opencode-go/glm-5.3-flash' } : null, review: null } }),
     getRelayDecisions: () => later({ directory, decisions: state === 'empty' ? [] : decisions }),

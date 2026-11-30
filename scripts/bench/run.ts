@@ -161,7 +161,7 @@ async function runChat(task: string, side: Side, prices: Map<string, Cost>, left
   const module = task.replaceAll('-', '_'), source = join(taskRoot, task), began = Date.now();
   resetFolder(folder, { 'instructions.md': readFileSync(join(source, 'instructions.md'), 'utf8'), [`${module}.py`]: readFileSync(join(source, `${module}.py`), 'utf8') });
   const on = side !== 'off' && side !== 'cheap';
-  if (on) await rpc.saveRelay({ revision: (await rpc.getRelay({}, options)).settings.revision, decider: DECIDER, modes: SETTINGS[side] }, options);
+  if (on) await rpc.saveRelay({ revision: (await rpc.getRelay({}, options)).settings.revision, decider: DECIDER, backup: null, modes: SETTINGS[side] }, options);
   // Nothing is sent on "On, Relay chooses" unless Relay can rank Execute with these models; otherwise it would only repeat "two for Execute".
   const own = side === 'on-own' || side === 'on-size' ? (await rpc.getOwnChoice({}, options)).modes : null, ids = [`${STRONG.providerID}/${STRONG.id}`, `${CHEAP.providerID}/${CHEAP.id}`] as const;
   const problem = side === 'on-own' ? ownChoiceProblem(own.execute, ...ids) : side === 'on-size' ? ownChoiceProblem(own.plan, ...ids, 'Plan') ?? ownChoiceProblem(own.review, ...ids, 'Review') : null;

@@ -47,6 +47,25 @@ test('only an offered chat model can be chosen for a mode, and only a decision m
   assert.equal(db.map.size, 0);
 });
 
+test('a backup decider is kept when a save leaves it out, removed with null, and must be another decision model that is offered', async () => {
+  const db = store(), spare = { providerID: 'd', id: 'spare', variant: null }, both = [...deciders, { ...deciders[0], id: 'spare' }];
+  const saved = await saveRelaySettings(db, 0, { modes: empty, decider: judge, backup: spare }, chat, both);
+  assert.deepEqual(saved, { revision: 1, modes: empty, decider: judge, backup: spare });
+  assert.deepEqual(await getRelaySettings(db), saved);
+  assert.deepEqual((await saveRelaySettings(db, 1, { modes: empty, decider: judge }, chat, [])).backup, spare, 'left out, it stays, even when it is no longer offered');
+  const removed = await saveRelaySettings(db, 2, { modes: empty, decider: judge, backup: null }, chat, both);
+  assert.deepEqual(removed, { revision: 3, modes: empty, decider: judge });
+  await assert.rejects(saveRelaySettings(db, 3, { modes: empty, decider: judge, backup: high }, chat, both), /backup decider must be a decision model/i);
+  await assert.rejects(saveRelaySettings(db, 3, { modes: empty, decider: judge, backup: { ...judge, variant: 'fast' } }, chat, both), /another model/i);
+  await assert.rejects(saveRelaySettings(db, 3, { modes: empty, decider: judge, backup: { ...spare, useFor: 'x' } }, chat, both), /invalid/i);
+});
+
+test('making the backup model the decider drops the backup', async () => {
+  const db = store(), spare = { providerID: 'd', id: 'spare', variant: null }, both = [...deciders, { ...deciders[0], id: 'spare' }];
+  await saveRelaySettings(db, 0, { modes: empty, decider: judge, backup: spare }, chat, both);
+  assert.deepEqual(await saveRelaySettings(db, 1, { modes: empty, decider: spare }, chat, both), { revision: 2, modes: empty, decider: spare });
+});
+
 test('a choice that is no longer offered stays until the person removes it, and its line may still change', async () => {
   const db = store();
   await saveRelaySettings(db, 0, { modes: { ...empty, plan: [high] }, decider: judge }, chat, deciders);

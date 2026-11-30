@@ -97,6 +97,8 @@ test('getRelay and saveRelay keep one set of settings for every project, and fit
   assert.deepEqual([seen.checks, seen.decisions.length, seen.decisions[0].model], [{ active: true, note: null }, 1, 'p/m#high']);
   assert.equal(JSON.stringify(seen).includes('secret'), false);
   assert.deepEqual([fits(RelayRpc.methods.getRelay.output, seen), fits(RelayRpc.methods.saveRelay.output, saved)], [[], []]);
+  assert.deepEqual([fits(RelayRpc.methods.saveRelay.input, { ...input, backup: null }), fits(RelayRpc.methods.saveRelay.input, { ...input, backup: relayJudge })], [[], []], 'a save may name a backup decider or say there is none');
+  assert.deepEqual(fits(RelayRpc.methods.getRelay.output, { ...seen, settings: { ...seen.settings, backup: relayJudge } }), [], 'the settings may carry a backup decider');
   await assert.rejects(one.saveRelay({ revision: 0, modes: noModes, decider: null }), { type: 'rejected', message: /stale/i });
   await assert.rejects(one.saveRelay({ revision: 1, modes: noModes, decider: relayHigh }), { type: 'rejected', message: /decision model/i });
   await assert.rejects(one.saveRelay({ revision: 1, modes: { ...noModes, plan: [{ ...relayHigh, useFor: 'x'.repeat(201) }] }, decider: relayJudge }), { type: 'rejected', message: /at most 200 characters/ });

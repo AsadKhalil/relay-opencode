@@ -42,7 +42,7 @@ const usageRow = { type: 'object', properties: {
 const decision = { type: 'object', properties: { at: { type: 'string' }, sessionID: { type: 'string' }, kind: { type: 'string', enum: ['chat', 'helper'] }, mode: nullableMode, confidence: nullableNumber, fit: nullableNumber, model: nullableString, ms: { type: 'number' }, costUsd: nullableString, note: nullableString, messageID: nullableString, reply: { anyOf: [reply, { type: 'null' }] }, from: nullableString, start: nullableString }, required: ['at', 'sessionID', 'kind', 'mode', 'confidence', 'fit', 'model', 'ms', 'costUsd', 'note', 'messageID', 'reply', 'from', 'start'], additionalProperties: false } as const;
 const relayOutput = { type: 'object', properties: {
   directory: { type: 'string' },
-  settings: { type: 'object', properties: { revision: { type: 'integer', minimum: 0 }, modes: modeLists, decider: nullableChoice }, required: ['revision', 'modes', 'decider'], additionalProperties: false },
+  settings: { type: 'object', properties: { revision: { type: 'integer', minimum: 0 }, modes: modeLists, decider: nullableChoice, backup: choice }, required: ['revision', 'modes', 'decider'], additionalProperties: false },
   decisions: { type: 'array', items: decision }, deciders: { type: 'array', items: modelItem },
   checks: { type: 'object', properties: { active: { type: 'boolean' }, note: nullableString }, required: ['active', 'note'], additionalProperties: false },
   priceKey: { type: 'boolean' },
@@ -89,7 +89,7 @@ export const RelayRpc = Rpc.define({
   events: {},
   methods: {
     getRelay: { errors, input: nothing, output: relayOutput },
-    saveRelay: { errors, input: { type: 'object', properties: { revision: { type: 'integer', minimum: 0 }, modes: modeListsInput, decider: nullableChoice }, required: ['revision', 'modes', 'decider'], additionalProperties: false }, output: relayOutput },
+    saveRelay: { errors, input: { type: 'object', properties: { revision: { type: 'integer', minimum: 0 }, modes: modeListsInput, decider: nullableChoice, backup: nullableChoice }, required: ['revision', 'modes', 'decider'], additionalProperties: false }, output: relayOutput },
     /** The pill: one chat's switch, that chat's newest record, and whether a decider is chosen at all. */
     getRelayChat: { errors, input: { type: 'object', properties: { sessionID: { type: 'string' } }, required: ['sessionID'], additionalProperties: false }, output: { type: 'object', properties: { on: { type: 'boolean' }, last: { anyOf: [decision, { type: 'null' }] }, decider: { type: 'boolean' } }, required: ['on', 'last', 'decider'], additionalProperties: false } },
     /** The panel's Recent choices, newest first. Storage only, so the panel can ask every few seconds. */

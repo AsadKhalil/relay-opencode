@@ -196,15 +196,17 @@ test('a run only starts in a folder that OpenCode has as a project', () => {
 });
 
 // A stand-in for Relay's settings RPC that behaves as the real store does: a save with an old revision is refused.
-function fakeRelay(failSave = false) {
-  let stored = { revision: 3, modes: { plan: [{ providerID: 'p', id: 'big', variant: null, useFor: '' }], execute: [], review: [] } as object, decider: { providerID: 'p', id: 'judge', variant: null } as object | null };
+function fakeRelay(failSave = false, backup: object | null = null) {
+  let stored: { revision: number; modes: object; decider: object | null; backup?: object } = { revision: 3, modes: { plan: [{ providerID: 'p', id: 'big', variant: null, useFor: '' }], execute: [], review: [] }, decider: { providerID: 'p', id: 'judge', variant: null }, ...(backup ? { backup } : {}) };
   return {
     stored: () => stored,
     getRelay: async () => ({ settings: structuredClone(stored) }),
-    saveRelay: async (input: { revision: number; modes: object; decider: object | null }) => {
+    // As the real store: a save that leaves `backup` out keeps it, and `null` removes it.
+    saveRelay: async (input: { revision: number; modes: object; decider: object | null; backup?: object | null }) => {
       if (failSave) throw new Error('the service went away');
       if (input.revision !== stored.revision) throw new Error('stale revision');
-      stored = { revision: stored.revision + 1, modes: input.modes, decider: input.decider };
+      const backup = input.backup === undefined ? stored.backup : input.backup;
+      stored = { revision: stored.revision + 1, modes: input.modes, decider: input.decider, ...(backup ? { backup } : {}) };
       return { settings: stored };
     },
   };
@@ -215,6 +217,16 @@ test('putting Relay\'s settings back restores them and checks that they are back
   const result = await restoreSettings(relay, {}, before, 'out/results.json');
   assert.equal(result.ok, true, result.message);
   assert.deepEqual({ modes: relay.stored().modes, decider: relay.stored().decider }, before);
+});
+
+test("a run's settings say there is no backup decider, and putting the owner's settings back brings theirs back", async () => {
+  const spare = { providerID: 'p', id: 'spare', variant: null }, relay = fakeRelay(false, spare);
+  const { revision, ...before } = (await relay.getRelay()).settings;
+  await relay.saveRelay({ revision, modes: { plan: [], execute: [], review: [] }, decider: { providerID: 'p', id: 'free', variant: null }, backup: null });
+  assert.equal('backup' in relay.stored(), false, 'the run asks only its own decider');
+  const result = await restoreSettings(relay, {}, before, 'out/results.json');
+  assert.equal(result.ok, true, result.message);
+  assert.deepEqual(relay.stored().backup, spare);
 });
 
 test('when the settings cannot be put back, it says so and where the old ones are, instead of throwing', async () => {

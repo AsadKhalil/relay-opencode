@@ -14,7 +14,8 @@ export type Mode = typeof modes[number];
 export const USE_FOR_MAX = 200;
 /** A model chosen for a mode, with the person's own words for the kind of work it suits. An empty line means nothing was written. */
 export type ModeChoice = ModelChoice & { useFor: string };
-export type RelaySettings = { revision: number; modes: Record<Mode, ModeChoice[]>; decider: ModelChoice | null };
+/** `backup` is the decision model asked when the decider gives no answer; the key is left out when there is none. */
+export type RelaySettings = { revision: number; modes: Record<Mode, ModeChoice[]>; decider: ModelChoice | null; backup?: ModelChoice };
 /** USD for one million tokens, as the host lists them; null is unknown. */
 export type Prices = Omit<PriceStep, 'above'>;
 /** Every request of a reply added up, as the host counts tokens (`input` is read new and not written to a cache), and the host's own cost. */
@@ -67,17 +68,19 @@ function entries(value: unknown): ModeChoice[] {
   });
   return validateChoices(parts.map(part => part.choice)).map((choice, index) => ({ ...choice, useFor: parts[index].line }));
 }
-function shape(value: unknown, keys: string): Pick<RelaySettings, 'modes' | 'decider'> {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join(',') !== keys) throw new Error('Invalid Relay settings');
-  const { modes: lists, decider } = value as { modes: Record<Mode, unknown>; decider: unknown };
+/** The listed keys, and `backup` when it is there: undefined when left out, null when there is none. */
+function shape(value: unknown, keys: string): Pick<RelaySettings, 'modes' | 'decider'> & { backup?: ModelChoice | null } {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).filter(key => key !== 'backup').sort().join(',') !== keys) throw new Error('Invalid Relay settings');
+  const { modes: lists, decider, backup } = value as { modes: Record<Mode, unknown>; decider: unknown; backup?: unknown };
   if (!lists || typeof lists !== 'object' || Array.isArray(lists) || Object.keys(lists).sort().join(',') !== 'execute,plan,review') throw new Error('Invalid modes');
-  return { modes: { plan: entries(lists.plan), execute: entries(lists.execute), review: entries(lists.review) }, decider: decider === null ? null : validateChoices([decider])[0] };
+  return { modes: { plan: entries(lists.plan), execute: entries(lists.execute), review: entries(lists.review) }, decider: decider === null ? null : validateChoices([decider])[0], ...(backup === undefined ? {} : { backup: backup === null ? null : validateChoices([backup])[0] }) };
 }
 function decode(value: unknown): RelaySettings {
   if (value === undefined) return { revision: 0, modes: { plan: [], execute: [], review: [] }, decider: null };
   const revision = (value as { revision?: unknown } | null)?.revision;
   if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid Relay settings');
-  return { revision, ...shape(value, 'decider,modes,revision') };
+  const { backup, ...rest } = shape(value, 'decider,modes,revision');
+  return { revision, ...rest, ...(backup ? { backup } : {}) };
 }
 
 export function getRelaySettings(store: Pick<RelayStore, 'get'>): Promise<RelaySettings> { return serial(async () => decode(await store.get(SETTINGS))); }
@@ -91,7 +94,12 @@ export function saveRelaySettings(store: RelayStore, revision: number, input: un
       if (!previous.modes[mode].some(old => same(old, choice)) && !offered(chatModels, choice)) throw new Error('Selected model or variant is unavailable');
     }
     if (next.decider && !(previous.decider && same(previous.decider, next.decider)) && !offered(decisionModels, next.decider)) throw new Error('The decider must be a decision model that is offered');
-    const saved = { revision: revision + 1, ...next };
+    // A backup given now must be another model and offered; one kept from before is dropped when it has become the decider.
+    const sameModel = (a: ModelChoice, b: ModelChoice) => a.providerID === b.providerID && a.id === b.id;
+    if (next.backup && next.decider && sameModel(next.backup, next.decider)) throw new Error('The backup decider must be another model than the decider');
+    if (next.backup && !(previous.backup && same(previous.backup, next.backup)) && !offered(decisionModels, next.backup)) throw new Error('The backup decider must be a decision model that is offered');
+    const backup = next.backup === undefined ? (previous.backup && !(next.decider && sameModel(previous.backup, next.decider)) ? previous.backup : null) : next.backup;
+    const saved: RelaySettings = { revision: revision + 1, modes: next.modes, decider: next.decider, ...(backup ? { backup } : {}) };
     if (typeof store.compareAndSet === 'function') {
       const updated = await store.compareAndSet(SETTINGS, raw, saved);
       if (updated === false) throw new Error('Stale settings revision');
