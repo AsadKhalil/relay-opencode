@@ -76,6 +76,17 @@ test('with no decider chosen the pill says that Relay switches nothing, and offe
   assert.equal(pillView({ on: true, last: null, decider: true }).icon, undefined);
 });
 
+test('when the backup decider placed the last message, the pill says so and offers to open the panel', () => {
+  const backed = { ...chat, note: 'the backup decider answered (the decider gave no answer: Insufficient balance)' };
+  const on = pillView({ on: true, last: backed, decider: true });
+  assert.deepEqual([on.label, on.icon, on.tone], ['Relay on · backup decider', 'circle-exclamation', 'warning']);
+  assert.deepEqual(on.rows.map(row => [row.id, row.tone ?? null]), [['toggle', null], ['decider', 'warning'], ['last', null]]);
+  assert.equal(on.rows[1].label, 'Your decider did not answer, so the backup decider placed the last message. Open Relay to fix your decider.');
+  assert.equal(pillView({ on: true, last: chat, decider: true }).label, 'Relay on', 'a later answer from the decider clears it');
+  const both = { ...chat, mode: null, confidence: null, model: null, note: 'the decider gave no answer: x; the backup decider gave no answer: y' };
+  assert.equal(pillView({ on: true, last: both, decider: true }).label, 'Relay on · decider failed');
+});
+
 test('when the decider did not answer the chat\'s last message, the pill says so and offers to open the panel', () => {
   const failed = { ...chat, mode: null, confidence: null, model: null, note: 'the decider gave no answer: Insufficient balance' };
   const on = pillView({ on: true, last: failed, decider: true });

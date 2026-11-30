@@ -1,4 +1,4 @@
-import { decide, type DecisionsRequest } from '../src/decider.js';
+import { decideWithBackup, type DecisionsRequest } from '../src/decider.js';
 import type { PriceStep } from '../src/inventory.js';
 import type { RelayDeps } from '../src/relay-command.js';
 import type { Mode, RelaySettings } from '../src/relay-store.js';
@@ -80,7 +80,7 @@ export function fakeRelay(options: FakeOptions = {}) {
       },
     } as RelayDeps['store'],
     chatModels: async () => step('models', undefined, () => options.models ?? fakeModels),
-    decide: (decider, input) => decide({ decisions }, decider, input, options.decideMs),
+    decide: (decider, input, backup = null) => decideWithBackup({ decisions }, decider, backup, input, options.decideMs),
     fileSize: async uri => {
       calls.push({ name: 'size', input: uri });
       const size = options.sizes?.[uri];

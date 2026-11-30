@@ -4,7 +4,7 @@ import { listProjectModels } from './inventory.js';
 import { relayCommand, fileSize, type RelayDeps } from './relay-command.js';
 import { reviewHelperHook } from './review-helper.js';
 import { relayAutoHook, relayCompactionHook, relayReplyHook } from './relay-auto.js';
-import { decide } from './decider.js';
+import { decideWithBackup } from './decider.js';
 import { storedAaModels } from './artificial-analysis.js';
 import type { RelayStore } from './relay-store.js';
 import type { LogStore } from './usage-log.js';
@@ -19,7 +19,7 @@ export async function createRuntime(context: Plugin.Context) {
   try {
     const relayDeps: RelayDeps = {
       session: context.session, store: context.storage as unknown as RelayStore, chatModels: () => listProjectModels(context), fileSize,
-      decide: (decider, input) => decide({ decisions: request => context.experimental.generate.decisions(request as never) }, decider, input),
+      decide: (decider, input, backup = null) => decideWithBackup({ decisions: request => context.experimental.generate.decisions(request as never) }, decider, backup, input),
     };
     // `/relay` in a chat. The host runs the callback again whenever it rebuilds its commands, so the command (and its per-chat queue) is made once.
     const relay = relayCommand(relayDeps);

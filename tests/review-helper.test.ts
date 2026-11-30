@@ -21,6 +21,13 @@ const settles = async (promise: Promise<unknown>, ms: number): Promise<boolean> 
   return result !== late;
 };
 
+test('a helper the backup decider placed carries the note', async () => {
+  const { f, input } = await started({ settings: { backup: { providerID: 'd', id: 'spare', variant: null } }, decision: (request: { model: { id: string } }) => { if (request.model.id === 'judge') throw new Error('no credit'); return { choice: 'review', confidence: 0.95 }; } });
+  assert.equal((input as { model?: string }).model, 'p/review');
+  const record = await last(f);
+  assert.deepEqual([record.mode, record.model, record.note], ['review', 'p/review', 'the backup decider answered (the decider gave no answer: no credit)']);
+});
+
 test('a helper whose task is a check starts on the Review model and gets the rules', async () => {
   const { f, input } = await started(check);
   assert.deepEqual(input, { ...task, model: 'p/review', prompt: `${task.prompt}\n\n${reviewRules}` });

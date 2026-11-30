@@ -210,11 +210,12 @@ export default Plugin.define({
         /** A log line's time: the time alone today, the date alone before, so the model field keeps its width; the line's title has both. */
         const logTime = (at: string) => { const then = new Date(at); return then.toDateString() === new Date().toDateString() ? then.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : then.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
         // One rack open at a time: a mode's "Add a model", or the decider's.
-        const [adding, setAdding] = createSignal<Mode | 'decider' | null>(null);
+        const [adding, setAdding] = createSignal<Mode | 'decider' | 'backup' | null>(null);
         const same = (a: ModelChoice, b: ModelChoice) => a.providerID === b.providerID && a.id === b.id && a.variant === b.variant;
         const chosen = (mode: Mode): ModeChoice[] => data()?.relay.settings.modes[mode] ?? [];
         /** Saves Relay's settings with one part changed, then reloads them. When the server refuses, its own words are shown. */
-        const saveRelay = async (change: Partial<Pick<RelaySettings, 'modes' | 'decider'>>) => {
+        /** `backup` is sent only when the change names it: left out, the server keeps the saved one. */
+        const saveRelay = async (change: Partial<Pick<RelaySettings, 'modes' | 'decider'>> & { backup?: ModelChoice | null }) => {
           const current = data(); if (!current || saving()) return;
           const { revision, modes, decider } = current.relay.settings;
           setSaving(true); setSaveError('');
@@ -247,6 +248,8 @@ export default Plugin.define({
         /** The saved decider as the host offers it now; undefined when it is not offered, and the strip then says so. */
         const deciderModel = createMemo(() => { const relay = data()?.relay, saved = relay?.settings.decider; return relay && saved ? offered(relay.deciders, saved) : undefined; });
         const isDecider = (model: Model) => { const saved = data()?.relay.settings.decider; return !!saved && saved.providerID === model.providerID && saved.id === model.id; };
+        const backupModel = createMemo(() => { const relay = data()?.relay, saved = relay?.settings.backup; return relay && saved ? offered(relay.deciders, saved) : undefined; });
+        const isBackup = (model: Model) => { const saved = data()?.relay.settings.backup; return !!saved && saved.providerID === model.providerID && saved.id === model.id; };
         const inList = (mode: Mode, model: Model) => chosen(mode).some(choice => choice.providerID === model.providerID && choice.id === model.id);
         // A strip that has just been added slides into its bay, once; the key names the mode and the choice.
         const [fresh, setFresh] = createSignal('');
@@ -303,6 +306,39 @@ export default Plugin.define({
                   <ModelTable label="Choose a decider" models={deciders()} action="Use" actionLabel={model => `Use ${model.name} from ${model.providerID} as the decider`}
                     can={model => !saving() && !isDecider(model)} mark={model => isDecider(model) ? ' · in use' : ''}
                     pick={model => { setAdding(null); void saveRelay({ decider: { providerID: model.providerID, id: model.id, variant: null } }); }} close={() => setAdding(null)} />
+                </Show>
+                {/* The backup decider: asked once when the decider gives no answer. Offered only once a decider is chosen. */}
+                <Show when={data()?.relay.settings.decider}>
+                  <Show when={data()?.relay.settings.backup} fallback={<Show when={adding() !== 'backup'}><button type="button" class="rl-slot-empty" disabled={saving() || response.loading} onClick={() => setAdding('backup')}><Icon name="plus" />Choose a backup decider</button></Show>}>{backup => {
+                    const model = () => backupModel(), figures = () => model() ? stripFigures(model()!, scoreOf(model()!), backup().variant) : null;
+                    return <ol class="rl-rack"><li class="rl-strip" classList={{ 'is-off': !!data() && !model() }}>
+                      <span class="rl-slot" title="The backup decider, asked when the decider gives no answer">B</span>
+                      <span class="rl-call">
+                        <span class="rl-id" title={`${backup().providerID} / ${backup().id}`}>{backup().id}</span>
+                        <span class="rl-meta"><span class="rl-prov">{backup().providerID}</span>
+                          <Show when={model()?.variants.length}>
+                            <select class="rl-eff" aria-label="Effort for the backup decider" disabled={saving()} onChange={event => void saveRelay({ backup: { ...backup(), variant: event.currentTarget.value || null } })}>
+                              <option value="" selected={backup().variant === null}>default</option>
+                              <For each={model()!.variants}>{variant => <option value={variant} selected={backup().variant === variant}>{variant}</option>}</For>
+                            </select>
+                          </Show>
+                        </span>
+                      </span>
+                      <span class="rl-f" title={figures()?.priceTip}><Price text={figures()?.price ?? '—'} /></span>
+                      <span class="rl-f" classList={{ 'is-est': figures()?.estimate ?? true }} title={figures()?.facts}>{figures()?.index ?? '—'}</span>
+                      <span class="rl-f">{figures()?.context ?? '—'}</span>
+                      <span class="rl-row2">
+                        <Show when={data() && !model()}><span class="rl-stamp is-bad" title={GONE}>unavailable</span></Show>
+                        <button type="button" class="rl-link" disabled={saving() || response.loading} onClick={() => setAdding(adding() === 'backup' ? null : 'backup')}>{adding() === 'backup' ? 'Keep this backup' : 'Change the backup'}</button>
+                      </span>
+                      <button type="button" class="rl-x" aria-label={`Remove the backup decider ${backup().providerID} / ${backup().id}`} disabled={saving()} onClick={() => void saveRelay({ backup: null })}><Icon name="x" /></button>
+                    </li></ol>;
+                  }}</Show>
+                  <Show when={adding() === 'backup'}>
+                    <ModelTable label="Choose a backup decider" models={deciders()} action="Use" actionLabel={model => `Use ${model.name} from ${model.providerID} as the backup decider`}
+                      can={model => !saving() && !isDecider(model) && !isBackup(model)} mark={model => isDecider(model) ? ' · the decider' : isBackup(model) ? ' · in use' : ''}
+                      pick={model => { setAdding(null); void saveRelay({ backup: { providerID: model.providerID, id: model.id, variant: null } }); }} close={() => setAdding(null)} />
+                  </Show>
                 </Show>
                 <p class="rl-last" aria-live="polite">{decisionLine(lastDecision())}</p>
                 <div class="rl-try">

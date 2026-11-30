@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Plugin } from '@opencode/plugin';
 import type { PromptInput } from '@opencode/schema/prompt-input';
 import type { Session } from '@opencode/schema/session';
-import { firstRequest, LATE, lastReply, within, type DecideInput } from './decider.js';
+import { backupNote, firstRequest, LATE, lastReply, within, type DecideInput } from './decider.js';
 import type { ListedModel } from './inventory.js';
 import { chatFacts } from './chat-facts.js';
 import { chatStart, getRelaySettings, hostVariant, modelName, modes, recentDecisions, recordDecision, setChatStart, setChatSwitch, type Decision, type RelayStore } from './relay-store.js';
@@ -19,7 +19,8 @@ export type RelayDeps = {
   session: Pick<Plugin.Context['session'], 'get' | 'wait' | 'switchAgent' | 'switchModel' | 'prompt' | 'instructions' | 'context'>;
   store: RelayStore;
   chatModels: () => Promise<ListedModel[]>;
-  decide: (decider: ModelChoice | null, input: DecideInput) => Promise<DeciderAnswer>;
+  /** Asks the decider, then `backup` when the decider gives no answer. */
+  decide: (decider: ModelChoice | null, input: DecideInput, backup?: ModelChoice | null) => Promise<DeciderAnswer>;
   /** A file's size in bytes, or null when it is not a file on this machine. */
   fileSize: (uri: string) => Promise<number | null>;
   /** How long a busy chat is waited for before the message goes out unchanged. Default: two minutes. */
@@ -117,7 +118,9 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
     const task = messages === null ? null : firstRequest(messages, homedir(), prompt.text);
     // Relay's own choice in a mode with no lines reads only stored copies; when they are late, the mode gets its first model and a note.
     const standings = stored === null ? null : standingsOf(stored, models, [...modes.flatMap(mode => settings.modes[mode]), ...(current ? [current] : [])]);
-    const answer = await deps.decide(settings.decider, { kind: 'chat', text: prompt.text, agent: chat.agent ?? null, files: facts, images: pictures, lines: linesFor(settings, models, attachment, current), reply, task, sizes: sizesFor(settings, models, attachment, current, standings) });
+    const answer = await deps.decide(settings.decider, { kind: 'chat', text: prompt.text, agent: chat.agent ?? null, files: facts, images: pictures, lines: linesFor(settings, models, attachment, current), reply, task, sizes: sizesFor(settings, models, attachment, current, standings) }, settings.backup ?? null);
+    const backed = backupNote(answer);
+    if (backed !== null) notes.push(backed);
     const result = route(answer, settings, models, attachment, current, input.unsure, standings);
     Object.assign(outcome, { mode: result.mode, ms: answer.ms }, answer.kind === 'answer' ? { confidence: answer.confidence, costUsd: answer.costUsd } : {});
     if (result.note !== null) notes.push(result.note);

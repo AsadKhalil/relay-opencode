@@ -1,5 +1,5 @@
 import type { Session } from '@opencode/schema/session';
-import { LATE, within } from './decider.js';
+import { backupNote, LATE, within } from './decider.js';
 import type { RelayDeps } from './relay-command.js';
 import { getRelaySettings, hostVariant, modelName, recordDecision, type Decision } from './relay-store.js';
 import { brief, candidates, checksStatus, choose, linesFor, reviewRules, sizesFor, UNSURE_BELOW } from './router.js';
@@ -42,18 +42,19 @@ export function reviewHelperHook(deps: Pick<RelayDeps, 'store' | 'chatModels' | 
       const lines = linesFor(settings, models, nothingAttached).review;
       const standings = stored === null ? null : standingsOf(stored, models, [...settings.modes.review, ...(writer ? [writer] : [])]);
       const sizes = sizesFor(settings, models, nothingAttached, writer, standings).filter(mode => mode === 'review');
-      const answer = await deps.decide(settings.decider, { kind: 'helper', text: input.prompt, agent: null, files: [], images: 0, lines: lines ? { review: lines } : {}, sizes });
+      const answer = await deps.decide(settings.decider, { kind: 'helper', text: input.prompt, agent: null, files: [], images: 0, lines: lines ? { review: lines } : {}, sizes }, settings.backup ?? null);
       if (answer.kind === 'none') return await record(event.sessionID, { ms: answer.ms, note: answer.reason });
+      // When the backup decider answered, every note of this helper says so first.
+      const noted = (...parts: (string | null)[]) => { const list = [backupNote(answer), ...parts].filter(Boolean); return list.length ? list.join('; ') : null; };
       const decided = { mode: answer.mode, confidence: answer.confidence, ms: answer.ms, costUsd: answer.costUsd };
-      if (answer.mode !== 'review') return await record(event.sessionID, { ...decided, note: 'not a check' });
-      if (answer.confidence < UNSURE_BELOW) return await record(event.sessionID, { ...decided, note: 'not sure it is a check' });
+      if (answer.mode !== 'review') return await record(event.sessionID, { ...decided, note: noted('not a check') });
+      if (answer.confidence < UNSURE_BELOW) return await record(event.sessionID, { ...decided, note: noted('not sure it is a check') });
       // A helper has no model of its own to keep, so with no clear line, or no clear size, the first usable Review model is used.
       const usable = candidates('review', settings.modes.review, models, nothingAttached).usable;
       const picked = choose('review', settings.modes.review, usable, answer, standings, writer), model = modelName(picked.model);
       event.input = { ...input, model, prompt: `${input.prompt}\n\n${reviewRules}` };
       const asked = typeof input.model === 'string' && input.model.trim() !== model ? `its caller asked for ${input.model.trim()}` : null;
-      const notes = [asked, picked.note].filter(Boolean);
-      await record(event.sessionID, { ...decided, model, fit: picked.fit, note: notes.length ? notes.join('; ') : null });
+      await record(event.sessionID, { ...decided, model, fit: picked.fit, note: noted(asked, picked.note) });
     } catch (error) { await record(event.sessionID, { note: `helper left alone: ${brief(error)}` }); }
   };
 }

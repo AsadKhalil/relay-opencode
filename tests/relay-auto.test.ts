@@ -57,6 +57,24 @@ test('with the switch on, an unsure answer keeps the chat as it is', async () =>
   assert.deepEqual([record.mode, record.model, record.confidence, record.note], [null, null, 0.59, 'not sure, so the chat stays as it is']);
 });
 
+const spare = { providerID: 'd', id: 'spare', variant: null };
+/** The decider has no credit left; the backup answers. */
+const creditless = (request: { model: { id: string } }) => { if (request.model.id === 'judge') throw new Error('no credit'); return { choice: 'execute', confidence: 0.9 }; };
+
+test('with the switch on, the backup decider places the message when the decider gives no answer, and the note says so', async () => {
+  const f = turnOn(fakeRelay({ settings: { backup: spare }, decision: creditless }));
+  await relayAutoHook(f.deps)(event('subagent'));
+  assert.deepEqual(f.calls.filter(call => call.name === 'decisions').map(call => (call.input as { model: { id: string } }).model.id), ['judge', 'spare']);
+  assert.deepEqual(switches(f), ['switchAgent', 'switchModel', 'remove']);
+  assert.equal(names(f).includes('prompt'), false, 'the host sends the message, once');
+  const record = await last(f);
+  assert.deepEqual([record.mode, record.model, record.note], ['execute', 'p/exec#high', 'the backup decider answered (the decider gave no answer: no credit)']);
+  const both = turnOn(fakeRelay({ settings: { backup: spare }, decision: new Error('no credit') }));
+  await relayAutoHook(both.deps)(event('subagent'));
+  assert.deepEqual([switches(both), names(both).includes('prompt')], [[], false]);
+  assert.equal((await last(both)).note, 'the decider gave no answer: no credit; the backup decider gave no answer: no credit');
+});
+
 test('a busy chat is not waited for: nothing is switched and the record says why', async () => {
   assert.equal(BUSY_CHECK_MS, 300);
   const f = turnOn(fakeRelay({ busyMs: 2000 }));
