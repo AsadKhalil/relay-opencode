@@ -208,3 +208,18 @@ export async function decide(host: DecisionsHost, decider: ModelChoice | null, i
     return { kind: 'none', reason: `the decider gave no answer: ${brief(error)}`, ms: Date.now() - started };
   }
 }
+
+/**
+ * The decider, then the backup decider when the decider gave no answer (no credit left, a failure, an unreadable or late answer). An answer
+ * from the backup carries the decider's reason in `backupFor`. Each is limited to `timeoutMs`, so a late decider can hold a message twice as long.
+ */
+export async function decideWithBackup(host: DecisionsHost, decider: ModelChoice | null, backup: ModelChoice | null, input: DecideInput, timeoutMs = TIMEOUT_MS): Promise<DeciderAnswer> {
+  const first = await decide(host, decider, input, timeoutMs);
+  if (first.kind === 'answer' || !decider || !backup) return first;
+  const second = await decide(host, backup, input, timeoutMs), ms = first.ms + second.ms;
+  return second.kind === 'answer' ? { ...second, ms, backupFor: first.reason } : { kind: 'none', reason: `${first.reason}; ${second.reason.replace(/^the decider/, 'the backup decider')}`, ms };
+}
+/** The note for a placed message that the backup decider answered, else null. It never reads as `deciderFailed`: the message was placed. */
+export const backupNote = (answer: DeciderAnswer): string | null => answer.kind === 'answer' && answer.backupFor ? `the backup decider answered (${answer.backupFor})` : null;
+/** Whether a record's note says the backup decider answered, perhaps after another note. */
+export const backupAnswered = (note: string | null): boolean => note !== null && /(^|; )the backup decider answered/.test(note);

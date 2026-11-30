@@ -39,7 +39,7 @@ export const brief = (error: unknown) => safeHead(describeError(error, 'unknown 
 /** The decider's answer about one mode's lines. `index` points into `described(usable)`; null means it chose "none of these". */
 export type LineAnswer = { index: number | null; confidence: number };
 /** `sizes` holds the decider's answer about how big the work is, for the modes Relay chooses for by itself (src/ranking.ts). */
-export type DeciderAnswer = { kind: 'answer'; mode: Mode; confidence: number; lines: Partial<Record<Mode, LineAnswer>>; sizes?: Partial<Record<Mode, SizeAnswer>>; ms: number; costUsd: string | null } | { kind: 'none'; reason: string; ms: number };
+export type DeciderAnswer = { kind: 'answer'; mode: Mode; confidence: number; lines: Partial<Record<Mode, LineAnswer>>; sizes?: Partial<Record<Mode, SizeAnswer>>; ms: number; costUsd: string | null; backupFor?: string } | { kind: 'none'; reason: string; ms: number };
 /** `cacheMs` is the cache time OpenCode lists for the model (`cache.ttl`), when one is set. */
 export type RoutableModel = OfferedModel & { capabilities: { input: readonly string[] }; limit: { context: number }; cost?: ModelCostView; cacheMs?: number };
 /** What is known of a chat: its size in tokens, and each model's latest answer in it, newest first, with the chat's size then and how long ago its request began. */

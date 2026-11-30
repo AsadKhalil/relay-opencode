@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDecisionRequest, capText, decide, deciderFailed, firstRequest, lastReply, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS, TIMEOUT_MS, withoutHome, type DecideInput, type FileFact } from '../src/decider.js';
+import { backupAnswered, backupNote, buildDecisionRequest, capText, decide, deciderFailed, decideWithBackup, firstRequest, lastReply, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS, TIMEOUT_MS, withoutHome, type DecideInput, type DecisionsRequest, type FileFact } from '../src/decider.js';
 
 const judge = { providerID: 'd', id: 'judge', variant: null };
 const chat: DecideInput = { kind: 'chat', text: 'fix the login test', agent: 'plan', files: [{ name: 'a.txt', bytes: 2048 }], images: 0, lines: {} };
@@ -173,6 +173,30 @@ test('the pill can tell each way the decider fails from every other note', async
   const failures = [await reason(async () => { throw new Error('Insufficient balance'); }), await reason(async () => null), await reason(() => new Promise(() => {}), 10)];
   for (const note of failures) assert.ok(deciderFailed(note), note);
   for (const note of [null, 'no decider chosen', 'the chat was still busy after 0.3 seconds', 'no line fits clearly, so the first model is picked']) assert.equal(deciderFailed(note), false, String(note));
+});
+
+test('a backup decider answers only when the decider did not, and the note says so; when both fail, both reasons stay', async () => {
+  const spare = { providerID: 'd', id: 'spare', variant: null }, asked: string[] = [];
+  const host = (fails: (id: string) => boolean) => ({ decisions: async (request: DecisionsRequest) => { asked.push(request.model.id); if (fails(request.model.id)) throw new Error(`no credit for ${request.model.id}`); return reply('execute', 0.9); } });
+  const fine = await decideWithBackup(host(() => false), judge, spare, chat);
+  assert.deepEqual([fine.kind, asked, backupNote(fine)], ['answer', ['judge'], null], 'the decider answered: the backup is not asked');
+  asked.length = 0;
+  const saved = await decideWithBackup(host(id => id === 'judge'), judge, spare, chat);
+  assert.deepEqual([saved.kind === 'answer' && saved.mode, asked], ['execute', ['judge', 'spare']]);
+  assert.equal(backupNote(saved), 'the backup decider answered (the decider gave no answer: no credit for judge)');
+  assert.deepEqual([backupAnswered(backupNote(saved)), backupAnswered(`busy; ${backupNote(saved)}`), deciderFailed(backupNote(saved))], [true, true, false], 'the chat was placed, so the pill does not say the decider failed');
+  asked.length = 0;
+  const both = await decideWithBackup(host(() => true), judge, spare, chat);
+  assert.equal(both.kind === 'none' && both.reason, 'the decider gave no answer: no credit for judge; the backup decider gave no answer: no credit for spare');
+  assert.deepEqual([deciderFailed(both.kind === 'none' ? both.reason : null), backupAnswered(both.kind === 'none' ? both.reason : null)], [true, false]);
+  asked.length = 0;
+  assert.equal((await decideWithBackup(host(() => true), judge, null, chat)).kind, 'none');
+  assert.deepEqual(asked, ['judge'], 'with no backup, one request as before');
+  asked.length = 0;
+  const none = await decideWithBackup(host(() => false), null, spare, chat);
+  assert.deepEqual([none.kind === 'none' && none.reason, asked], ['no decider chosen', []], 'a backup alone decides nothing');
+  const late = await decideWithBackup({ decisions: async request => request.model.id === 'judge' ? new Promise(() => {}) : reply('plan', 0.8) }, judge, spare, chat, 10);
+  assert.equal(backupNote(late), 'the backup decider answered (the decider took longer than 0.01 seconds)');
 });
 
 test('it gives up after the time limit and ignores a late answer and a late failure', async () => {
