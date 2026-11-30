@@ -304,3 +304,30 @@ test('the cache time OpenCode lists replaces the five minutes', () => {
   // Only the chat's own model counts for its cache: an hour on the pick alone does not keep the chat on opus.
   assert.deepEqual(went(move('opus', 'sonnet', 60_000, { agoMs: 600_000, models: lasting(3_600_000, ['sonnet']) })), ['sonnet', null]);
 });
+
+// An effort change on the same model. Google's and Kimi's docs (30 Nov 2026) say it throws the cache away, so a lower effort is weighed like a step down.
+const efforts = priced.map(model => model.id === 'opus' ? { ...model, variants: ['low', 'medium', 'high', 'High', 'thinking'] } : model);
+/** A chat of 60,000 tokens on opus at `from`, which answered `agoMs` ago (a minute); the line points at opus at `to`, second in the Execute list. */
+function effort(from: string | null, to: string | null, extra: { agoMs?: number; past?: object[] } = {}) {
+  const chat = { tokens: 60_000, answered: [{ providerID: 'p', id: 'opus', tokens: 60_000, agoMs: extra.agoMs ?? 60_000 }] };
+  const lists = { modes: { ...settings.modes, execute: [entry('opus', 'the usual work', from), entry('opus', 'small, clear changes', to)] } };
+  const result = route(sure('execute', 0.9, { execute: { index: 1, confidence: 0.8 } }), lists, efforts as never, { needsImage: false, tokens: 0, chat, past: extra.past } as never, pick('opus', from));
+  return result.switch ? [result.model.variant, result.note] : ['no switch', result.note];
+}
+/** Three replies in Execute at each effort, of three requests each, costing `high` and `low` in all. */
+const replies = (high: string, low: string) => (['high', 'low'] as const).flatMap(variant => [1, 2, 3].map(() => ({ mode: 'execute', model: `p/opus#${variant}`, reply: { requests: 3, costUsd: variant === 'high' ? high : low } })));
+
+test('a lower effort on the same model, while its cache lives, is made only when the last replies show it pays', () => {
+  // Reading 60,000 tokens again on opus costs 60,000 x ($5 - $0.20) a million = $0.288.
+  assert.deepEqual(effort('high', 'low'), ['high', 'lowering the effort to low would make p/opus read this chat again, and there are too few replies at each effort to show it pays, so the chat keeps high']);
+  // $0.10 against $0.02 a request saves $0.24 over 3 requests: less than one and a half times $0.288.
+  assert.deepEqual(effort('high', 'low', { past: replies('0.3', '0.06') }), ['high', 'lowering the effort to low would cost about $0.29 to read this chat again and save about $0.24 over 3 requests, so the chat keeps high']);
+  // $0.50 against $0.05 a request saves $1.35 over 3 requests: it pays.
+  assert.deepEqual(effort('high', 'low', { past: replies('1.5', '0.15') }), ['low', null]);
+});
+
+test('a higher effort, a cache that has run out, and effort names outside the known list move as before', () => {
+  assert.deepEqual(effort('low', 'high'), ['high', null], 'a step up always goes');
+  assert.deepEqual(effort('high', 'low', { agoMs: 600_000 }), ['low', null], 'ten minutes on: no cache to lose');
+  for (const [from, to] of [['High', 'low'], ['high', 'thinking'], [null, 'low'], ['high', null]] as const) assert.deepEqual(effort(from, to)[1], null, `${from} to ${to}`);
+});

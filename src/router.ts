@@ -160,11 +160,44 @@ function priceFor(cost: ModelCostView | undefined, tokens: number): Price | null
   } catch { return null; }
 }
 
+/** The median of this mode's last replies on `name`: what `of` reads from each (null leaves it out), when there are at least three. */
+function medianOf<T extends number | bigint>(mode: Mode, name: string, past: Attachment['past'], of: (reply: NonNullable<Decision['reply']>) => T | null): T | null {
+  const found = (past ?? []).flatMap(item => { const value = item.mode === mode && item.model === name && item.reply ? of(item.reply) : null; return value === null ? [] : [value]; }).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return found.length >= 3 ? found[Math.floor((found.length - 1) / 2)] : null;
+}
+/** How many requests a reply on `name` in this mode takes: the median of its last replies, else six. */
+const requestsFor = (mode: Mode, name: string, past: Attachment['past']) => Math.max(1, Math.round(medianOf(mode, name, past, reply => reply.requests) ?? USUAL_REQUESTS));
+
+// The effort names OpenCode's providers use, lowest first. Two names are compared only when both are in this list.
+const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+/**
+ * The same model at a lower effort while its cache lives. Google's and Kimi's docs (30 Nov 2026) say a change of effort throws the cache away,
+ * so it is weighed like a step down: reading the whole chat again against what this mode's last replies saved per request at each effort.
+ * shortcut: the rule is applied to every provider. Only Google and Kimi document it, so on another provider a chat can keep a higher effort a little longer than needed.
+ */
+function effortStays(mode: Mode, pick: ModelChoice, current: ModelChoice, models: readonly RoutableModel[], chat: ChatFacts, past: Attachment['past']): { stay: boolean; note: string | null } {
+  const go = { stay: false, note: null }, from = EFFORTS.indexOf(current.variant ?? ''), to = EFFORTS.indexOf(pick.variant ?? '');
+  if (from < 0 || to < 0 || to >= from) return go;
+  const listed = models.find(model => model.providerID === current.providerID && model.id === current.id), last = chat.answered[0];
+  if (!last || last.providerID !== current.providerID || last.id !== current.id || last.agoMs > lifeOf(listed)) return go;
+  const size = Math.max(0, Math.round(chat.tokens)), price = priceFor(listed?.cost, size);
+  if (!price) return { stay: false, note: 'no price listed, so no cost check' };
+  // In trillionths of a dollar: the whole chat is written again at the new effort.
+  const extra = BigInt(size) * (price.write - price.read) / 1_000_000n, keeps = `so the chat keeps ${current.variant}`;
+  const perRequest = (choice: ModelChoice) => medianOf(mode, modelName(choice), past, reply => { try { return reply.costUsd === null || reply.requests <= 0 ? null : parseUsd(reply.costUsd) / BigInt(reply.requests); } catch { return null; } });
+  const higher = perRequest(current), lower = perRequest(pick);
+  if (higher === null || lower === null) return { stay: true, note: `lowering the effort to ${pick.variant} would make ${current.providerID}/${current.id} read this chat again, and there are too few replies at each effort to show it pays, ${keeps}` };
+  const requests = requestsFor(mode, modelName(pick), past), saving = BigInt(requests) * (higher - lower);
+  if (2n * saving >= 3n * extra) return go;
+  return { stay: true, note: `lowering the effort to ${pick.variant} would cost ${aboutUsd(extra)} to read this chat again and save ${aboutUsd(saving > 0n ? saving : 0n)} over ${requests} requests, ${keeps}` };
+}
+
 /** Whether the chat's model stays for this message although the line chose `pick`, with the note for the record. Only a move between two models of this mode's list is weighed. */
 function stayOrGo(mode: Mode, pick: ModelChoice, current: ModelChoice | null, usable: readonly ModeChoice[], models: readonly RoutableModel[], attachment: Attachment): { stay: boolean; note: string | null } {
   const go = (note: string | null = null) => ({ stay: false, note }), { chat } = attachment;
   const is = (model: { providerID: string; id: string }, choice: ModelChoice) => model.providerID === choice.providerID && model.id === choice.id;
-  if (chat === undefined || current === null || is(pick, current) || !usable.some(choice => same(choice, current))) return go();
+  if (chat === undefined || current === null || !usable.some(choice => same(choice, current))) return go();
+  if (is(pick, current)) return chat === null ? go() : effortStays(mode, pick, current, models, chat, attachment.past);
   if (chat === null) return go("the chat's size could not be read, so no cost check");
   // Nothing to lose: a new chat, one that was just compacted, a last answer from another model, or a cache that has run out.
   const listed = (choice: ModelChoice) => models.find(model => is(model, choice)), last = chat.answered[0];
@@ -175,8 +208,7 @@ function stayOrGo(mode: Mode, pick: ModelChoice, current: ModelChoice | null, us
   // Tokens times a price for a million tokens, so every amount here is a million times too big until it is shown.
   const request = (price: Price) => BigInt(size) * price.read + NEW_IN * price.write + NEW_OUT * price.output, less = request(from) - request(to);
   if (less <= 0n) return go();   // a step up: the line asked for the stronger model
-  const name = modelName(pick), took = (attachment.past ?? []).flatMap(item => item.mode === mode && item.model === name && item.reply ? [item.reply.requests] : []).sort((a, b) => a - b);
-  const requests = took.length >= 3 ? Math.max(1, Math.round(took[Math.floor((took.length - 1) / 2)])) : USUAL_REQUESTS;
+  const name = modelName(pick), requests = requestsFor(mode, name, attachment.past);
   // What the pick must read again: the whole chat, or only what was added since it last answered here, while its cache lives.
   const held = chat.answered.find(item => is(item, pick) && item.agoMs <= lifeOf(listed(pick)))?.tokens ?? 0;
   const saving = BigInt(requests) * less, extra = BigInt(Math.max(0, size - Math.round(held))) * (to.write - to.read);
