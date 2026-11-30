@@ -60,7 +60,7 @@ Relay keeps its settings, switches and records in OpenCode's own storage under t
 
 Open a chat, open the command palette (Ctrl+K) and run **Open Relay**. The Relay panel opens beside the chat. The settings are shared by all your projects. The terminal app has no settings screen, so set them up in Desktop.
 
-The panel is laid out like a board of flight strips: the **Decider** at the top, then the **cost strip** (spent, tokens and replies over the last seven days; click it to open Relay usage), then a bay for each mode, **Plan**, **Execute** and **Review**, holding one strip for each model you chose. Below the bays sit four drawers: Recent choices, Prices from Artificial Analysis, How Relay works, and Review rules. The last row shows the number of models OpenCode offers, which Relay you run (such as "Relay v0.2.2") and **Refresh**. The panel follows Desktop's light or dark theme with its own colours.
+The panel is laid out like a board of flight strips: the **Decider** at the top, then the **cost strip** (spent, tokens and replies over the last seven days; click it to open Relay usage), then a bay for each mode, **Plan**, **Execute** and **Review**, holding one strip for each model you chose. Below the bays sit four drawers: Recent choices, Prices from Artificial Analysis, How Relay works, and Review rules. The last row shows the number of models OpenCode offers, which Relay you run (such as "Relay v0.2.3") and **Refresh**. The panel follows Desktop's light or dark theme with its own colours.
 
 <img src="images/relay-modes.png" width="380" alt="The Relay panel's three modes, each with its models, their effort, price, intelligence index and use-it-for line">
 
