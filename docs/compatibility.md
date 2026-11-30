@@ -1687,3 +1687,11 @@ The real-host smoke (`npm run smoke:host:model`) on the stock OpenCode 2.3.0 CLI
 **The real-host smoke with a decider that has no credit left** (`npm run smoke:host:model`, stock OpenCode 2.3.0 CLI, Windows, scratch folders, loopback mock only). With the switch on, the mock decider answered HTTP 402 "Insufficient balance". The message went once to the chat's own model, the chat kept its agent and model, the record's note was "the decider gave no answer: Insufficient balance. Top up your credits.", and the pill built from `getRelayChat` read "Relay on · decider failed". The next answer set it back to "Relay on". The whole smoke passed.
 
 **Not tested:** the pill's new look in Desktop (the owner's copy is not updated); a decider that answers "subagent" after that question with the owner's own settings.
+
+## 2026-11-30 — Relay 0.2.3 from npm in the owner's OpenCode (Windows 11; Desktop 2.4.2)
+
+**Leave given.** The owner published 0.2.3 to npm and said "install it": install it in their OpenCode in place of the fixed copy. It covers that step only.
+
+- Desktop was closed (no OpenCode process running). The owner's `opencode.json` was backed up to `opencode.json.before-relay-4`; its one Relay entry changed from the fixed copy's path to `relay-opencode@0.2.3`, the other six plugins untouched.
+- `opencode-cli plugin remove relay-opencode@0.2.3` and `plugin add relay-opencode@0.2.3` (Desktop's 2.4.2 CLI, 15:30 to 15:32 UTC) put 0.2.3 in OpenCode's npm cache and left one Relay entry.
+- **Not yet seen:** Relay 0.2.3 loading when Desktop next opens, and the pill's "decider failed" look in Desktop.
