@@ -331,3 +331,12 @@ test('a higher effort, a cache that has run out, and effort names outside the kn
   assert.deepEqual(effort('high', 'low', { agoMs: 600_000 }), ['low', null], 'ten minutes on: no cache to lose');
   for (const [from, to] of [['High', 'low'], ['high', 'thinking'], [null, 'low'], ['high', null]] as const) assert.deepEqual(effort(from, to)[1], null, `${from} to ${to}`);
 });
+
+test('a lower effort goes when reading the chat again costs nothing: a model with no cache price', () => {
+  // With no cached-read or cache-write price, reading and writing cost what input costs, so a new effort loses nothing.
+  const models = priced.map(model => model.id === 'plain' ? { ...model, variants: ['low', 'high'] } : model);
+  const chat = { tokens: 60_000, answered: [{ providerID: 'p', id: 'plain', tokens: 60_000, agoMs: 60_000 }] };
+  const lists = { modes: { ...settings.modes, execute: [entry('plain', 'the usual work', 'high'), entry('plain', 'small, clear changes', 'low')] } };
+  const result = route(sure('execute', 0.9, { execute: { index: 1, confidence: 0.8 } }), lists, models as never, { needsImage: false, tokens: 0, chat } as never, pick('plain', 'high'));
+  assert.deepEqual(result.switch ? [result.model.variant, result.note] : null, ['low', null]);
+});

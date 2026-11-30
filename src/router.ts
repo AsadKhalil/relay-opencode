@@ -184,6 +184,7 @@ function effortStays(mode: Mode, pick: ModelChoice, current: ModelChoice, models
   if (!price) return { stay: false, note: 'no price listed, so no cost check' };
   // In trillionths of a dollar: the whole chat is written again at the new effort.
   const extra = BigInt(size) * (price.write - price.read) / 1_000_000n, keeps = `so the chat keeps ${current.variant}`;
+  if (extra === 0n) return go;   // with no cache price, reading the chat again costs nothing more
   const perRequest = (choice: ModelChoice) => medianOf(mode, modelName(choice), past, reply => { try { return reply.costUsd === null || reply.requests <= 0 ? null : parseUsd(reply.costUsd) / BigInt(reply.requests); } catch { return null; } });
   const higher = perRequest(current), lower = perRequest(pick);
   if (higher === null || lower === null) return { stay: true, note: `lowering the effort to ${pick.variant} would make ${current.providerID}/${current.id} read this chat again, and there are too few replies at each effort to show it pays, ${keeps}` };
