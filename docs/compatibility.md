@@ -1694,4 +1694,5 @@ The real-host smoke (`npm run smoke:host:model`) on the stock OpenCode 2.3.0 CLI
 
 - Desktop was closed (no OpenCode process running). The owner's `opencode.json` was backed up to `opencode.json.before-relay-4`; its one Relay entry changed from the fixed copy's path to `relay-opencode@0.2.3`, the other six plugins untouched.
 - `opencode-cli plugin remove relay-opencode@0.2.3` and `plugin add relay-opencode@0.2.3` (Desktop's 2.4.2 CLI, 15:30 to 15:32 UTC) put 0.2.3 in OpenCode's npm cache and left one Relay entry.
-- **Not yet seen:** Relay 0.2.3 loading when Desktop next opens, and the pill's "decider failed" look in Desktop.
+- When the owner opened Desktop (18:06 UTC), the log showed `loading plugin id=relay-opencode@0.2.3` from the npm cache. The owner then said "its working now".
+- **Not yet seen:** the pill's "decider failed" look in Desktop.
