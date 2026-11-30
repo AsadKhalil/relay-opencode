@@ -37,6 +37,22 @@ export function cheapestFirst(a: { name: string; cost: Pick<ModelCostView, 'inpu
 }
 
 /** A price in the model table, whose column header says it is per 1M tokens, input / output. A borrowed one is marked *, which `borrowedNote` explains. */
+/**
+ * The decision model with the lowest input price, then output, as "provider/id"; null when none has a price. A $0 listing can mean "not
+ * listed" and does not count; a model free by its name does. Every provider names its smallest model for routing (30 Nov 2026).
+ */
+export function cheapestDecider(models: readonly { providerID: string; id: string; cost: Cost; borrowed?: Borrowed }[]): string | null {
+  let best: { name: string; input: bigint; output: bigint } | null = null;
+  for (const model of models) {
+    const api = lent(model.cost, model.borrowed), price = api ?? model.cost;
+    if (price.inputPerMillion === null || (api?.from !== 'free' && price.inputPerMillion === '0' && (price.outputPerMillion ?? '0') === '0')) continue;
+    try {
+      const input = parseUsd(price.inputPerMillion), output = parseUsd(price.outputPerMillion ?? '0');
+      if (!best || input < best.input || (input === best.input && output < best.output)) best = { name: `${model.providerID}/${model.id}`, input, output };
+    } catch { /* a price that cannot be read is left out */ }
+  }
+  return best?.name ?? null;
+}
 export function priceCell(cost: Pick<ModelCostView, 'inputPerMillion' | 'outputPerMillion' | 'tiered'>, borrowed?: Borrowed): string {
   const api = lent(cost, borrowed);
   if (api?.from === 'free') return '$0 (free)';

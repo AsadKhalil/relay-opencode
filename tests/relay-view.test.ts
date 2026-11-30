@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { borrowedNote, hintCell, hintText, priceTip, cheapestFirst, checksLine, contextLabel, indexTip, modelFacts, RELAY_VERSION, versionLabel, decisionLine, indexLabel, modelRows, nextEffort, noDeciderNote, pickerModel, pillView, priceCell, priceLabel, ownChoiceNote, ownChoicePart, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, usageCells, usageText } from '../src/relay-view.js';
+import { borrowedNote, cheapestDecider, hintCell, hintText, priceTip, cheapestFirst, checksLine, contextLabel, indexTip, modelFacts, RELAY_VERSION, versionLabel, decisionLine, indexLabel, modelRows, nextEffort, noDeciderNote, pickerModel, pillView, priceCell, priceLabel, ownChoiceNote, ownChoicePart, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, usageCells, usageText } from '../src/relay-view.js';
 import type { UsageRow } from '../src/relay-store.js';
 import { buildDecisionRequest, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS } from '../src/decider.js';
 
@@ -347,4 +347,14 @@ test('a hint says where it comes from, or why there is none', () => {
 test('under a chosen model with no index, the line gives the hint', () => {
   const model = { cost: { inputPerMillion: '3', outputPerMillion: '15', tiered: false }, limit: { context: 200_000 }, variants: [] };
   assert.equal(modelFacts(model, { index: null, prices: null, hint: hint({ kind: 'family', high: 54.7, newer: 'claude-sonnet-5-5' }) }), '$3 in / $15 out per 1M tokens · no index; likely below 54.7, the score of the newer claude-sonnet-5-5 · 200K context');
+});
+
+test('the cheapest decider is the lowest input price, then output; $0 counts only for a model free by its name', () => {
+  type Lent = { inputPerMillion: string | null; outputPerMillion: string | null; from?: 'free' | 'openrouter' | 'artificial-analysis' };
+  const d = (id: string, input: string | null, output: string | null, borrowed?: Lent) => ({ providerID: 'p', id, cost: { inputPerMillion: input, outputPerMillion: output }, ...(borrowed ? { borrowed } : {}) });
+  const paid = [d('dear', '0.5', '2'), d('cheap', '0.1', '0'), d('zero', '0', '0'), d('tie', '0.1', '0.4')];
+  assert.equal(cheapestDecider(paid), 'p/cheap', '$0 listed is "not listed", and output breaks the tie');
+  assert.equal(cheapestDecider([...paid, d('gift-free', '0', '0', { inputPerMillion: '0', outputPerMillion: '0', from: 'free' })]), 'p/gift-free');
+  assert.equal(cheapestDecider([d('dear', '0.5', '2'), d('lent', null, null, { inputPerMillion: '0.05', outputPerMillion: '0.2', from: 'openrouter' })]), 'p/lent', 'a borrowed price where OpenCode lists none');
+  assert.equal(cheapestDecider([d('zero', '0', '0'), d('none', null, null)]), null);
 });

@@ -5,7 +5,7 @@ import { offered, type ModelChoice } from './settings.js';
 import type { ListedModel } from './inventory.js';
 import { USE_FOR_MAX, type Decision, type Mode, type ModeChoice, type Prices, type RelaySettings } from './relay-store.js';
 import { describeError, modeLabel, reviewRules } from './router.js';
-import { borrowedNote, checksLine, contextLabel, decisionLine, hintCell, hintText, indexLabel, indexTip, modelFacts, modelRows, nextEffort, noDeciderNote, ownChoiceNote, ownChoicePart, pickerModel, pillView, priceCell, priceTip, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, versionLabel, type OwnChoicePart, type TableOrder } from './relay-view.js';
+import { borrowedNote, cheapestDecider, checksLine, contextLabel, decisionLine, hintCell, hintText, indexLabel, indexTip, modelFacts, modelRows, nextEffort, noDeciderNote, ownChoiceNote, ownChoicePart, pickerModel, pillView, priceCell, priceTip, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, versionLabel, type OwnChoicePart, type TableOrder } from './relay-view.js';
 import { panelCss } from './gui-styles.js';
 import { Icon, boardLight } from './gui-parts.js';
 import type { IndexHint } from './standings.js';
@@ -39,6 +39,8 @@ type Rated = Model & Pick<Score, 'index' | 'matched' | 'from' | 'hint'> & { borr
 /** A hint range on a strip, in whole points so it fits its field ("≈47–61"); the table and the tooltip keep the decimals. */
 const compact = (text: string) => text.includes('–') ? text.replace(/(\d+)\.\d+/g, '$1') : text;
 /** What a strip prints in its three fields, each with the sentence behind it as its tooltip. */
+const cheapHint = 'A cheap, fast decision model is enough to pick the mode. Each provider suggests its smallest one for routing.';
+
 function stripFigures(model: Model, score: Score | undefined, variant: string | null) {
   const borrowed = score?.prices ? { ...score.prices, from: score.pricesFrom } : null, own = score?.efforts.find(effort => effort.variant === variant);
   const index = own?.index ?? score?.index ?? null, context = model.limit.context > 0 ? model.limit.context : score?.context ?? 0;
@@ -249,6 +251,9 @@ export default Plugin.define({
         const deciderModel = createMemo(() => { const relay = data()?.relay, saved = relay?.settings.decider; return relay && saved ? offered(relay.deciders, saved) : undefined; });
         const isDecider = (model: Model) => { const saved = data()?.relay.settings.decider; return !!saved && saved.providerID === model.providerID && saved.id === model.id; };
         const backupModel = createMemo(() => { const relay = data()?.relay, saved = relay?.settings.backup; return relay && saved ? offered(relay.deciders, saved) : undefined; });
+        // The cheapest decision model listed, marked in both decider lists: a cheap, fast one is enough to pick the mode.
+        const cheapest = createMemo(() => cheapestDecider(deciders().map(model => { const score = scoreOf(model); return { providerID: model.providerID, id: model.id, cost: model.cost, borrowed: score?.prices ? { ...score.prices, from: score.pricesFrom } : null }; })));
+        const cheapMark = (model: Model) => cheapest() === `${model.providerID}/${model.id}` ? ' · cheapest' : '';
         const isBackup = (model: Model) => { const saved = data()?.relay.settings.backup; return !!saved && saved.providerID === model.providerID && saved.id === model.id; };
         const inList = (mode: Mode, model: Model) => chosen(mode).some(choice => choice.providerID === model.providerID && choice.id === model.id);
         // A strip that has just been added slides into its bay, once; the key names the mode and the choice.
@@ -303,8 +308,9 @@ export default Plugin.define({
                   </li></ol>;
                 }}</Show>
                 <Show when={adding() === 'decider'}>
+                  <p class="rl-last">{cheapHint}</p>
                   <ModelTable label="Choose a decider" models={deciders()} action="Use" actionLabel={model => `Use ${model.name} from ${model.providerID} as the decider`}
-                    can={model => !saving() && !isDecider(model)} mark={model => isDecider(model) ? ' · in use' : ''}
+                    can={model => !saving() && !isDecider(model)} mark={model => (isDecider(model) ? ' · in use' : '') + cheapMark(model)}
                     pick={model => { setAdding(null); void saveRelay({ decider: { providerID: model.providerID, id: model.id, variant: null } }); }} close={() => setAdding(null)} />
                 </Show>
                 {/* The backup decider: asked once when the decider gives no answer. Offered only once a decider is chosen. */}
@@ -335,8 +341,9 @@ export default Plugin.define({
                     </li></ol>;
                   }}</Show>
                   <Show when={adding() === 'backup'}>
+                    <p class="rl-last">{cheapHint}</p>
                     <ModelTable label="Choose a backup decider" models={deciders()} action="Use" actionLabel={model => `Use ${model.name} from ${model.providerID} as the backup decider`}
-                      can={model => !saving() && !isDecider(model) && !isBackup(model)} mark={model => isDecider(model) ? ' · the decider' : isBackup(model) ? ' · in use' : ''}
+                      can={model => !saving() && !isDecider(model) && !isBackup(model)} mark={model => (isDecider(model) ? ' · the decider' : isBackup(model) ? ' · in use' : '') + cheapMark(model)}
                       pick={model => { setAdding(null); void saveRelay({ backup: { providerID: model.providerID, id: model.id, variant: null } }); }} close={() => setAdding(null)} />
                   </Show>
                 </Show>
