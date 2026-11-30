@@ -17,6 +17,7 @@ It does not save when a long chat moves to a model that is only about twice chea
 Since 18 Nov 2026:
 
 - **A step down happens only when it pays.** When your line picks a cheaper model of the same mode, or no line fits and the mode's first model is the cheaper one, Relay works out what reading the chat again would cost, and what the cheaper model would save over the next requests. It moves the chat only if the saving is at least one and a half times that cost. Otherwise the chat's model stays for that message, the mode still sets the agent, and Recent choices says why. A step up to a dearer model is always made: your line, or the order of your list, asked for it.
+- **A lower effort on the same model is weighed the same way (since 30 Nov).** Google's and Kimi's docs say a change of effort in the middle of a chat throws the cache away, as a change of model does. While the cache lives, Relay lowers the effort only when this mode's last replies, three or more at each effort, show the saving pays for reading the chat again. With fewer, the chat keeps its effort and Recent choices says why. A higher effort is always used.
 - **The whole chat must fit.** A chat is moved to a model only when the chat so far, with the attached files, fits that model with the room OpenCode keeps free before it compacts a chat.
 - **Recent choices shows what each reply took**, so you can see what a switch cost.
 
@@ -26,8 +27,8 @@ The check uses OpenCode's listed prices and a few guesses: a cache that lasts fi
 
 - **In a long chat, use `/relay` at clear points** instead of leaving Relay on: at the first message, and when a plan is approved and the building starts. With Relay on, every message can move the chat.
 - **Ask for checks through a helper.** Ask the model to have a helper (a subagent) check the work. A helper is a chat of its own, so nothing is read again and your chat keeps its cache. Relay gives a helper that checks work your Review model.
-- **Try one model at two efforts first.** Choose the same model for all three modes, with a higher effort for Plan and Review and a lower one for Execute. The model does not change, so the chat is not read again. Two cautions: a lower effort can do worse work, and on one provider's route an effort change itself was reported to lose the cache in OpenCode 2.3.0.
-- **For two levels inside one mode, use one model at two efforts.** For example, Sonnet at low for small work and Sonnet at high for big work, with no lines, so Relay chooses between them. In the 18 Nov test with Claude models, a change of effort kept the chat cached, while a change of model made the new model read it all again. Choose an effort on both rows: Relay can't rank "default effort" against the same model's named effort.
+- **Try one model at two efforts first.** Choose the same model for all three modes, with a higher effort for Plan and Review and a lower one for Execute. The model does not change, so with Claude the chat was not read again (18 Nov test). Two cautions: a lower effort can do worse work, and Google's and Kimi's docs say an effort change does lose the cache, so Relay weighs a lower effort like a move (above).
+- **For two levels inside one mode, use one model at two efforts.** For example, Sonnet at low for small work and Sonnet at high for big work, with no lines, so Relay chooses between them. In the 18 Nov test with Claude models, a change of effort kept the chat cached, while a change of model made the new model read it all again; Google and Kimi document the opposite for their models. Choose an effort on both rows: Relay can't rank "default effort" against the same model's named effort.
 
 ## Reading Saved in the usage tab
 

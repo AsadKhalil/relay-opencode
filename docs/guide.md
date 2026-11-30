@@ -98,6 +98,9 @@ Add models to **Plan**, **Execute** and **Review**: press **Add a model to …**
 
 - Press **Choose a decider** and **Use** on a row. The rack lists only the decision models OpenCode offers you; `opencode/jev-1.13-free` is free.
 - The decider is a strip with the slot **D**. **Change the decider** opens the rack again, and × removes the decider. Until you choose one, the panel and the pill warn you: without a decider, Relay switches nothing.
+- A cheap, fast decision model is enough to pick the mode; every provider suggests its smallest one for routing. The rack marks the cheapest one it lists with **· cheapest** (a model listed at $0 counts only when it is free by its name).
+- **Choose a backup decider**, under strip D, adds a second decision model with the slot **B**. When the decider gives no answer (an error such as no credit left, an answer that cannot be read, or no answer within five seconds), Relay asks the backup once, and Recent choices says "the backup decider answered" with the decider's reason. It cannot be the decider's own model. A late decider can hold a message up to ten seconds before the backup answers.
+- The decider sees the end of the chat's last reply, so a short answer such as "yes", "go ahead", "continue" or the name of an option it offered ("subagent") goes to Execute, and a question about the proposal stays in Plan.
 - Under it: Relay's last choice, a box to type a sample message and **Try** what Relay would pick, and **What it sends to …**, which opens to list exactly what leaves your machine to make a choice.
 
 ### Relay usage
@@ -154,7 +157,7 @@ The screenshots show the panel with sample settings and sample rows, from the pr
 | `/relay off` | This chat goes back to normal. |
 | `/relay-stats` | In the terminal app: shows the totals of the messages Relay placed (since 19 Nov) in a dialog. |
 
-- In Desktop, the **Relay pill** above the chat box shows whether Relay is on for that chat. Click it to turn Relay on or off there, and to see the last choice. With no decider chosen it reads **Relay on · no decider**, and its menu opens the Relay panel. When the decider did not answer the chat's last message (it failed, ran late, or its account has no credit left), it reads **Relay on · decider failed**, the chat stays as it was, and the menu shows the reason and opens the panel; the next answer clears it.
+- In Desktop, the **Relay pill** above the chat box shows whether Relay is on for that chat. Click it to turn Relay on or off there, and to see the last choice. With no decider chosen it reads **Relay on · no decider**, and its menu opens the Relay panel. When the decider did not answer the chat's last message (it failed, ran late, or its account has no credit left), it reads **Relay on · decider failed**, the chat stays as it was, and the menu shows the reason and opens the panel; the next answer clears it. When the backup decider placed the last message, it reads **Relay on · backup decider** in the same warning colour, so you can fix the decider.
 - OpenCode shows a "Switched to …" line in the chat when Relay changes the model, and Desktop's model picker follows Relay's choice.
 - Plan and Review use OpenCode's `plan` agent, which is meant for reading and planning, not editing. Only Execute uses `build`, which can change files.
 - When the decision model is not sure (under 60%), `/relay` uses Plan. With `/relay on`, the chat stays as it is.

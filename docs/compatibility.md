@@ -1718,3 +1718,9 @@ The set is the 20 cases of 26 Nov plus three made up after the owner's 27 Nov ch
 - The wording ships: the bar was 21 of 23 with none sent to Execute. The lowest right answer is "ok, what are the risks?" (Plan, 48%): under 60%, so `/relay` sends it to Plan and the switch leaves the chat as it is.
 - Only the wording used with a reply changed. A chat's first message is asked exactly as measured before.
 - **Not tested:** other decision models; the owner's own decider; real chats.
+
+## 2026-11-30 — The backup decider on the real-host smoke (Windows 11; stock OpenCode 2.3.0 CLI, isolated)
+
+`npm run smoke:host:model` with a second mock decision model, `model-judge-2`, as the backup. With the switch on, the decider answered HTTP 402 "Insufficient balance" and the backup answered Execute. The message went once to the chat's model, the chat was placed by the backup's answer, the record's note was "the backup decider answered (the decider gave no answer: Insufficient balance. Top up your credits.)", and the pill built from `getRelayChat` read "Relay on · backup decider" with the warning tone. The step then removed the backup. The whole smoke passed (scratch folders, loopback mock only).
+
+**Not tested:** the backup strip and the pill's new label in Desktop; a real backup decider.
