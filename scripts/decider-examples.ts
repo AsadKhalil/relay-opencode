@@ -6,7 +6,7 @@
 // RELAY_EXAMPLES_OUT=<file> keeps the outcomes. RELAY_EXAMPLES_FROM=<file> prints the report for kept outcomes again, with no request,
 // so a corrected label can be scored without asking the model again. RELAY_EXAMPLES_SET=<file> uses another labelled set
 // (your own lines, or the same examples in another order) instead of scripts/relay-examples.json. RELAY_EXAMPLES_ONE=1 runs the set as one
-// model a mode: no lines, so the decider is asked only the mode and, as in Relay, gets no reply (`oneModelEach`).
+// model a mode: no lines, so the decider is asked only the mode, with the chat's last reply as in Relay since 30 Nov (`oneModelEach`).
 import { execFile as execFileCallback, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ import { priceLabel } from '../src/relay-view.js';
 import { candidates, linesFor, modeLabel, pickModel, route, UNSURE_BELOW, type DeciderAnswer, type LineAnswer, type RoutableModel } from '../src/router.js';
 import type { ModelChoice } from '../src/settings.js';
 
-/** `reply` is the end of the chat's last reply before the message; Relay sends it only when the decider is asked about lines or sizes. */
+/** `reply` is the end of the chat's last reply before the message; Relay sends it with every chat message that has one (30 Nov). */
 export type Example = { text: string; agent: 'plan' | 'build'; expect: Mode; line: number | null; nearMiss?: true; followUp?: true; files?: FileFact[]; reply?: string };
 /** `lines` is one sample of what a person might write for each mode's models; an example's `line` counts from 1 in its own mode's lines, or is null when none fits. */
 export type ExampleSet = { lines: Record<Mode, string[]>; examples: Example[] };

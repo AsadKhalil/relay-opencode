@@ -80,11 +80,11 @@ export function lastReply(messages: unknown, home: string | null = null): string
   return text ? endOf(text, MAX_REPLY_CHARS) : null;
 }
 /**
- * Whether a reply goes to the decider: only for a chat message with text, and only when the decider is asked to choose a line or a size. The
- * reply is there to tell a mode's models apart (19 Nov); with one model a mode the request stays word for word as measured (the 23 Nov review).
+ * Whether a reply goes to the decider: for a chat message whose chat has a last reply. It tells a mode's models apart (19 Nov), and since 30 Nov
+ * it goes with one model a mode too: without it, a short answer such as "subagent" or "yes" after a question was read alone and placed in Plan.
  */
 const replied = (input: DecideInput): input is DecideInput & { reply: string } =>
-  input.kind === 'chat' && typeof input.reply === 'string' && input.reply.trim() !== '' && (modes.some(mode => (input.lines[mode]?.length ?? 0) > 0) || sized(input).length > 0);
+  input.kind === 'chat' && typeof input.reply === 'string' && input.reply.trim() !== '';
 /** The modes asked about the size of the work: those Relay chooses for by itself, which never have lines. */
 const sized = (input: DecideInput): Mode[] => modes.filter(mode => input.sizes?.includes(mode) && !input.lines[mode]?.length);
 /** Whether the task goes to the decider: only with a size question, and only when it is not the message itself (a chat's first message). */
@@ -116,7 +116,7 @@ function describe(input: DecideInput): string {
 const modeQuestion = (reply: boolean) => ({
   type: 'choice' as const, name: 'mode',
   instructions: reply
-    ? "Which mode fits the person's message? The end of the chat's last reply only shows what the message refers to. Choose execute only when the message clearly asks to change, create, fix or run something now. Choose review when it asks to check existing work and report, with nothing to change. Otherwise choose plan."
+    ? "Which mode fits the person's message? The end of the chat's last reply only shows what the message refers to. Choose execute only when the message clearly asks to change, create, fix or run something now. A short answer that accepts what the last reply proposed, or picks one of the ways it offered to carry it out (such as \"yes\", \"go ahead\", \"continue\" or the name of an option), asks for that work now: choose execute. Choose review when it asks to check existing work and report, with nothing to change. Otherwise choose plan, as for a question about the proposal."
     : 'Which mode fits the text? Choose execute only when it clearly asks to change, create, fix or run something now. Choose review when it asks to check existing work and report, with nothing to change. Otherwise choose plan.',
   choices: [
     { value: 'plan', description: 'Think, explain, investigate, design or plan. Nothing is changed.' },

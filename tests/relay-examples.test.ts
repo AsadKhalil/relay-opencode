@@ -166,13 +166,13 @@ test('a model is refused before any request unless it is listed, enabled and fre
   assert.match(modelRefusal('d', 'off', listed, true)!, /not enabled/, 'the paid switch does not enable a model');
 });
 
-test('a reply goes to the decider with two models a mode, and not with one model a mode', async () => {
+test('a reply goes to the decider with two models a mode and with one model a mode', async () => {
   const withReply: ExampleSet = { ...tiny, examples: [{ ...tiny.examples[0], reply: 'Plan: 1. add the table 2. wire the form 3. test it' }] };
   const answer = () => ({ answers: [picked('mode', 'execute', 0.9)], cost: 0 });
   const lined = fakeHost(answer), single = fakeHost(answer);
   await runExamples(withReply, lined, judgeModel, 0);
   await runExamples(oneModelEach(withReply), single, judgeModel, 0);
   assert.equal(JSON.stringify(lined.requests).includes('wire the form'), true);
-  assert.equal(JSON.stringify(single.requests).includes('wire the form'), false);
+  assert.equal(JSON.stringify(single.requests).includes('wire the form'), true, 'since 30 Nov');
   assert.deepEqual(single.requests[0].questions.map((question: { name: string }) => question.name), ['mode'], 'one model a mode asks only the mode');
 });

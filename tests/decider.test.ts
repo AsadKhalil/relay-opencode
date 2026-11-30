@@ -74,10 +74,15 @@ test('the end of the last reply is told to the decider, after the message, and n
   for (const input of [{ ...chat, lines, reply: null }, { ...chat, lines, reply: '' }, { ...chat, lines }, helper]) assert.doesNotMatch(text(input), /last reply/);
 });
 
-test('the reply goes only when the decider is asked to choose a line, so a mode with one model is asked as before', () => {
+test('with one model a mode the reply goes too, so a short answer is read against it; a first message is asked as measured', () => {
+  // 30 Nov: without the reply, "subagent" after "Which execution approach do you want?" was Plan at 91%; with it, Plan at 25%.
   const request = buildDecisionRequest(judge, { ...chat, reply: 'Plan: change wordy.py only.' });
-  assert.doesNotMatch(request.input[0].text, /last reply/);
-  assert.match(request.questions[0].instructions, /^Which mode fits the text\?/);
+  assert.match(request.input[0].text, /\nThe end of the chat's last reply: "Plan: change wordy\.py only\."\n/);
+  assert.match(request.questions[0].instructions, /^Which mode fits the person's message\?/);
+  assert.deepEqual(request.questions.map(question => question.name), ['mode']);
+  // Measured 30 Nov on the 23 follow-ups (scripts/decider-followup-cases.json): see docs/compatibility.md.
+  assert.match(request.questions[0].instructions, /A short answer that accepts what the last reply proposed, or picks one of the ways it offered to carry it out \(such as "yes", "go ahead", "continue" or the name of an option\), asks for that work now: choose execute\. .* Otherwise choose plan, as for a question about the proposal\.$/);
+  assert.match(buildDecisionRequest(judge, chat).questions[0].instructions, /^Which mode fits the text\?/);
 });
 
 test('with a reply, the mode is judged by the message and the line by both; without one, the questions are as before', () => {

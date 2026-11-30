@@ -173,6 +173,30 @@
       "line": null,
       "followUp": true,
       "reply": "Done. I changed auth.py to lock an account after five failed logins and added unlock_account(); login.html now shows how long the lock lasts. I added three tests in test_auth.py, and the whole suite passes."
+    },
+    {
+      "text": "subagent",
+      "agent": "build",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "Plan complete and saved to docs/plans/2026-11-27-export-csv.md. Two ways to carry it out:\n1. Subagent-driven: a fresh helper builds each task and another checks it before the next one.\n2. Inline: I build every task here and check the whole change at the end.\nWhich execution approach do you want?"
+    },
+    {
+      "text": "inline",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "Plan complete and saved to docs/plans/2026-11-27-export-csv.md. Two ways to carry it out:\n1. Subagent-driven: a fresh helper builds each task and another checks it before the next one.\n2. Inline: I build every task here and check the whole change at the end.\nWhich execution approach do you want?"
+    },
+    {
+      "text": "which one costs less?",
+      "agent": "build",
+      "expect": "plan",
+      "line": null,
+      "followUp": true,
+      "reply": "Plan complete and saved to docs/plans/2026-11-27-export-csv.md. Two ways to carry it out:\n1. Subagent-driven: a fresh helper builds each task and another checks it before the next one.\n2. Inline: I build every task here and check the whole change at the end.\nWhich execution approach do you want?"
     }
   ]
 }

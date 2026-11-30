@@ -1696,3 +1696,25 @@ The real-host smoke (`npm run smoke:host:model`) on the stock OpenCode 2.3.0 CLI
 - `opencode-cli plugin remove relay-opencode@0.2.3` and `plugin add relay-opencode@0.2.3` (Desktop's 2.4.2 CLI, 15:30 to 15:32 UTC) put 0.2.3 in OpenCode's npm cache and left one Relay entry.
 - When the owner opened Desktop (18:06 UTC), the log showed `loading plugin id=relay-opencode@0.2.3` from the npm cache. The owner then said "its working now".
 - **Not yet seen:** the pill's "decider failed" look in Desktop.
+
+## 2026-11-30 — Short replies after a question, asked of a real decision model (Windows 11; OpenCode 2.3.0 CLI from npm, isolated)
+
+**Leave given.** The owner chose "start with 1 and 2" (item 2: test short replies against the free decider from a separate OpenCode with made-up messages, about $0), then "looks good" and "yes implement it". `scripts/decider-examples.ts` sent the 23 cases in `scripts/decider-followup-cases.json` to `opencode/jev-1.13-free`, run as one model a mode (`RELAY_EXAMPLES_ONE=1`), three times: 69 requests, $0. Each run used an isolated OpenCode with no login and no plugin, and its XDG, home, app-data and temp folders in a scratch root outside the profile (`C:\relay-followup-…`).
+
+The set is the 20 cases of 26 Nov plus three made up after the owner's 27 Nov chat: "subagent" and "inline" after a reply that ends "Which execution approach do you want?" (expected Execute), and "which one costs less?" after the same reply (expected Plan).
+
+| | Before (no reply with one model a mode) | The reply in every setup | And the new wording |
+| --- | --- | --- | --- |
+| Right mode | 18 of 23 | 18 of 23 | **23 of 23** |
+| Plan cases sent to Execute | 0 | 0 | 0 |
+| "subagent" | Plan, 91% | Plan, 25% | Execute, 97% |
+| "yes" | Plan, 98% | Execute, 28% | Execute, 100% |
+| "continue" | Plan, 97% | Plan, 61% | Execute, 94% |
+| "go ahead" | Plan, 53% | Execute, 58% | Execute, 100% |
+| "inline" | Plan, 61% | Execute, 53% | Execute, 100% |
+| "which one costs less?" | Plan, 94% | Plan, 92% | Plan, 92% |
+
+- The 27 Nov chat reproduced: "subagent" was Plan at 91% here, at 0.88 in the owner's chat.
+- The wording ships: the bar was 21 of 23 with none sent to Execute. The lowest right answer is "ok, what are the risks?" (Plan, 48%): under 60%, so `/relay` sends it to Plan and the switch leaves the chat as it is.
+- Only the wording used with a reply changed. A chat's first message is asked exactly as measured before.
+- **Not tested:** other decision models; the owner's own decider; real chats.
