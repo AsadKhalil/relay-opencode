@@ -5,7 +5,7 @@ import { offered, type ModelChoice } from './settings.js';
 import type { ListedModel } from './inventory.js';
 import { USE_FOR_MAX, type Decision, type Mode, type ModeChoice, type Prices, type RelaySettings } from './relay-store.js';
 import { describeError, modeLabel, reviewRules } from './router.js';
-import { borrowedNote, cheapestDecider, checksLine, contextLabel, decisionLine, hintCell, hintText, indexLabel, indexTip, modelFacts, modelRows, nextEffort, noDeciderNote, ownChoiceNote, ownChoicePart, pickerModel, pillView, priceCell, priceTip, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, versionLabel, type OwnChoicePart, type TableOrder } from './relay-view.js';
+import { borrowedNote, cheapestDecider, pinnedNote, relayUpdate, updateHint, checksLine, contextLabel, decisionLine, hintCell, hintText, indexLabel, indexTip, modelFacts, modelRows, nextEffort, noDeciderNote, ownChoiceNote, ownChoicePart, pickerModel, pillView, priceCell, priceTip, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, versionLabel, type OwnChoicePart, type TableOrder } from './relay-view.js';
 import { panelCss } from './gui-styles.js';
 import { Icon, boardLight } from './gui-parts.js';
 import type { IndexHint } from './standings.js';
@@ -181,6 +181,32 @@ export default Plugin.define({
           } catch { return { session, spent: null, marked: false, tokens: null, replies: null }; }
         });
         const spent = createMemo(() => { const value = spend(); return value?.session === props.session ? value : undefined; });
+        // Whether a newer Relay is out, from OpenCode's own plugin list and check (OpenCode asks npm, Relay does not), once a project.
+        // It never throws; when it can't be had, the last row says nothing about updating.
+        const [update] = createResource(() => props.session.directory, async directory => {
+          const client = props.session.server.client, location = { directory };
+          try {
+            const listed = relayUpdate((await client.plugin.list({ location })).data);
+            return listed?.kind === 'current' ? relayUpdate((await client.plugin.check({ location, target: listed.target })).data) : listed;
+          } catch { return null; }
+        });
+        // OpenCode's update downloads the newest Relay and reloads it (about two minutes, 1 Dec); the panel comes back with the new version.
+        const [updating, setUpdating] = createSignal<{ state: 'running' | 'done' } | { state: 'failed'; text: string }>();
+        const runUpdate = async (target: string) => {
+          const session = props.session;
+          setUpdating({ state: 'running' });
+          try { await session.server.client.plugin.update({ location: { directory: session.directory }, targets: [target] }); setUpdating({ state: 'done' }); }
+          catch (error) { setUpdating({ state: 'failed', text: describeError(error, 'The update failed. Try again later, or update from the README.') }); }
+        };
+        const updateLine = createMemo(() => {
+          const run = updating(), found = update();
+          if (run?.state === 'running') return { tone: 'n-warn', text: 'Updating Relay… about two minutes. Relay reloads when it is done.' };
+          if (run?.state === 'done') return { tone: 'n-ok', text: 'Relay is updated and reloads now. If the version below stays the same, close the panel and open it again.' };
+          if (run?.state === 'failed') return { tone: 'n-bad', text: run.text };
+          if (found?.kind === 'outdated') return { tone: 'n-warn', text: updateHint };
+          if (found?.kind === 'pinned') return { tone: '', text: pinnedNote(found) };
+          return null;
+        });
         // Recent choices, asked for again every 5 seconds while the panel is open, so a /relay sent meanwhile shows up without a Refresh.
         const [recent, setRecent] = createSignal<{ session: Session; decisions: Decision[] }>();
         const loadRecent = async () => {
@@ -436,9 +462,13 @@ export default Plugin.define({
               </div>
             </Show>
           </div>
+          <Show when={updateLine()}>{line => <div class={`rl-note rl-upd ${line().tone}`} role="status"><span>{line().text}</span></div>}</Show>
           <footer class="rl-foot">
             <span aria-live="polite">{response.loading ? 'Loading…' : `${result()?.length ?? 0} models available`}{saving() ? ' · saving…' : ''}</span>
-            <span class="rl-foot-r"><span class="rl-ver" title="The Relay version this panel runs">{versionLabel}</span>
+            <span class="rl-foot-r"><span class="rl-ver" title="The Relay version this panel runs">{versionLabel}{update()?.kind === 'current' && !updating() ? ' · up to date' : ''}</span>
+              <Show when={update()?.kind === 'outdated' && updating()?.state !== 'running' && updating()?.state !== 'done'}>
+                <button type="button" class="rl-btn sm" onClick={() => { const found = update(); if (found?.kind === 'outdated') void runUpdate(found.target); }}>Update Relay</button>
+              </Show>
               <button type="button" class="rl-btn sm" disabled={response.loading} onClick={() => { void refetch(); void refetchSpend(); }}><Icon name="refresh" size={12} />Refresh</button></span>
           </footer>
         </section>;

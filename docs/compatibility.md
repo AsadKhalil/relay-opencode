@@ -1724,3 +1724,15 @@ The set is the 20 cases of 26 Nov plus three made up after the owner's 27 Nov ch
 `npm run smoke:host:model` with a second mock decision model, `model-judge-2`, as the backup. With the switch on, the decider answered HTTP 402 "Insufficient balance" and the backup answered Execute. The message went once to the chat's model, the chat was placed by the backup's answer, the record's note was "the backup decider answered (the decider gave no answer: Insufficient balance. Top up your credits.)", and the pill built from `getRelayChat` read "Relay on · backup decider" with the warning tone. The step then removed the backup. The whole smoke passed (scratch folders, loopback mock only).
 
 **Not tested:** the backup strip and the pill's new label in Desktop; a real backup decider.
+
+## 2026-12-01 — OpenCode's own plugin update, for the panel's Update Relay (Windows 11; stock OpenCode 2.3.0 CLI, isolated)
+
+Scratch roots `C:\relay-upd-probe` to `C:\relay-upd-probe4` (config, data, cache, state, home, app data and temp all inside), a scratch server with a throwaway password, and the public npm package; nothing of the owner's.
+
+- `opencode plugin add relay-opencode@0.2.2` installed it and wrote the config. On a server, `plugin.list` gave `{"id":"relay-opencode","source":{"type":"package","target":"relay-opencode@0.2.2","version":"0.2.2"}}`. `plugin.check` (all, and with the target) never marked it `outdated` although 0.2.3 is on npm, and `plugin.update` answered in 36 ms and left 0.2.2.
+- `opencode plugin add relay-opencode@latest` installed 0.2.3. With its installed `package.json` set back to 0.2.2, `plugin.check` gave `"outdated":true`, and `plugin.update({targets:["relay-opencode@latest"]})` answered after 114 s: a new folder held 0.2.3, the server loaded it, `plugin.list` gave version 0.2.3, and the config was unchanged.
+- A fresh server whose config named `relay-opencode@0.2.2`, not yet downloaded, did not load or download it within two minutes, and `plugin.check` and `plugin.update` answered that it is not in the server's inventory.
+
+The panel's three states (up to date, a newer Relay with **Update Relay**, a fixed version) were checked in `npm run preview:panel` with a fake plugin list only.
+
+**Not tested:** the button in Desktop; whether Desktop reloads the panel itself after the update; an update while a chat is working; OpenCode 2.4.x's check and update.

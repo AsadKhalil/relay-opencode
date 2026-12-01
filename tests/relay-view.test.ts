@@ -1,10 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { borrowedNote, cheapestDecider, hintCell, hintText, priceTip, cheapestFirst, checksLine, contextLabel, indexTip, modelFacts, RELAY_VERSION, versionLabel, decisionLine, indexLabel, modelRows, nextEffort, noDeciderNote, pickerModel, pillView, priceCell, priceLabel, ownChoiceNote, ownChoicePart, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, usageCells, usageText } from '../src/relay-view.js';
+import { borrowedNote, cheapestDecider, pinnedNote, relayUpdate, hintCell, hintText, priceTip, cheapestFirst, checksLine, contextLabel, indexTip, modelFacts, RELAY_VERSION, versionLabel, decisionLine, indexLabel, modelRows, nextEffort, noDeciderNote, pickerModel, pillView, priceCell, priceLabel, ownChoiceNote, ownChoicePart, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, usageCells, usageText } from '../src/relay-view.js';
 import type { UsageRow } from '../src/relay-store.js';
 import { buildDecisionRequest, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS } from '../src/decider.js';
 
 const chat = { kind: 'chat' as const, mode: 'execute' as const, model: 'p/exec#high' as string | null, confidence: 0.98 as number | null, fit: null as number | null, ms: 150, note: null as string | null };
+
+test("the update line follows OpenCode's plugin list: a fixed version, a newer one, up to date, or nothing", () => {
+  const relay = (source: Record<string, unknown>) => [{ id: 'other', source: { type: 'package', target: 'other@latest', outdated: true } }, { id: 'relay-opencode', source: { type: 'package', ...source } }];
+  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode@0.2.3', version: '0.2.3' })), { kind: 'pinned', target: 'relay-opencode@0.2.3', version: '0.2.3' });
+  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode@0.3.0-beta.1' })), { kind: 'pinned', target: 'relay-opencode@0.3.0-beta.1', version: '0.3.0-beta.1' });
+  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode@latest', version: '0.2.2', outdated: true })), { kind: 'outdated', target: 'relay-opencode@latest' });
+  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode@latest', version: '0.2.3' })), { kind: 'current', target: 'relay-opencode@latest' });
+  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode' })), { kind: 'current', target: 'relay-opencode' });
+  assert.equal(relayUpdate([{ id: 'relay-opencode', source: { type: 'local' } }]), null, 'a folder install is updated where it lives');
+  assert.equal(relayUpdate([]), null);
+  const note = pinnedNote({ target: 'relay-opencode@0.2.3', version: '0.2.3' });
+  for (const part of ['0.2.3', 'opencode plugin remove relay-opencode@0.2.3', 'opencode plugin add relay-opencode@latest']) assert.ok(note.includes(part), part);
+});
 
 test('a price is never called free', () => {
   assert.equal(priceLabel({ inputPerMillion: '0', outputPerMillion: '0', tiered: false }), '$0 or not listed');

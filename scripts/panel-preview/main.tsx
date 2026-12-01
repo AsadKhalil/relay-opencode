@@ -1,5 +1,5 @@
 // Mounts one of Relay's real panels (src/gui.tsx) with a fake OpenCode context and sample answers. URL parameters:
-// panel=models|usage, light=day|night (sets the host's background the way OpenCode's theme does), state=set|empty|retired.
+// panel=models|usage, light=day|night (sets the host's background the way OpenCode's theme does), state=set|empty|retired, update (below).
 import { render } from 'solid-js/web';
 import plugin from '../../src/gui.tsx';
 import { Panel } from './stubs.ts';
@@ -12,7 +12,11 @@ document.documentElement.style.setProperty('--background-base', night ? '#151619
 document.documentElement.style.setProperty('--text-base', night ? '#d8d8d8' : '#1f1f1f');
 
 const directory = 'C:/work/sample-app', rpc = rpcFor(state, directory);
-const session = { key: 'preview', id: 'ses_preview', directory, server: { client: { rpc: () => rpc } } };
+// update=current|outdated|pinned: what OpenCode's plugin list says about Relay; the fake update takes three seconds.
+const update = params.get('update'), target = update === 'pinned' ? 'relay-opencode@0.2.3' : 'relay-opencode@latest';
+const relayPlugin = () => ({ data: update ? [{ id: 'relay-opencode', source: { type: 'package', target, version: '0.2.3', ...(update === 'outdated' ? { outdated: true } : {}) } }] : [] });
+const plugins = { list: async () => relayPlugin(), check: async () => relayPlugin(), update: () => new Promise(done => setTimeout(done, 3000)) };
+const session = { key: 'preview', id: 'ses_preview', directory, server: { client: { rpc: () => rpc, plugin: plugins } } };
 const panels: { id: string; render: (props: { session: typeof session }) => unknown }[] = [];
 const ctx = {
   id: 'relay-opencode',

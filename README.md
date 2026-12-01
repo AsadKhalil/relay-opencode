@@ -28,18 +28,18 @@ You need OpenCode 2.3 or newer: OpenCode Desktop or the terminal app.
 1. Run:
 
    ```sh
-   opencode plugin add relay-opencode@0.2.3
+   opencode plugin add relay-opencode@latest
    ```
 
-   It downloads Relay from npm and adds it to the `plugins` list of your global config, keeping the plugins already there. Use the newest version, which `npm view relay-opencode version` prints. With OpenCode Desktop only, run Desktop's own command-line binary the same way: on Windows `%APPDATA%\ai.opencode.desktop\cli\<version>-x64\opencode-cli.exe plugin add relay-opencode@0.2.3`.
+   It downloads the newest Relay from npm and adds it to the `plugins` list of your global config, keeping the plugins already there. Installed as `@latest`, Relay can be updated later from its own panel (see [Update](#update)). With OpenCode Desktop only, run Desktop's own command-line binary the same way: on Windows `%APPDATA%\ai.opencode.desktop\cli\<version>-x64\opencode-cli.exe plugin add relay-opencode@latest`.
 2. Quit OpenCode completely and open it again.
 3. Type `/` in a chat. `/relay` should be in the list.
 
-Or add it by hand: in OpenCode's global config file (`~/.config/opencode/opencode.json`; on Windows `C:\Users\<you>\.config\opencode\opencode.json`; or `opencode.jsonc` if that is the one you have), add `"relay-opencode@0.2.3"` to the `plugins` list, keeping any plugins already in it:
+Or add it by hand: in OpenCode's global config file (`~/.config/opencode/opencode.json`; on Windows `C:\Users\<you>\.config\opencode\opencode.json`; or `opencode.jsonc` if that is the one you have), add `"relay-opencode@latest"` to the `plugins` list, keeping any plugins already in it:
 
 ```json
 {
-  "plugins": ["relay-opencode@0.2.3"]
+  "plugins": ["relay-opencode@latest"]
 }
 ```
 
@@ -64,7 +64,7 @@ Follow these steps in order. Stop and ask the user when a step says so. Never pr
    - OpenCode's folders: `~/.config/opencode` or `~/.local/share/opencode` (on Windows under `%USERPROFILE%`). They mean OpenCode has run on this machine.
 
    Any one of these is enough: go on. With no CLI you add Relay by hand in step 5, which needs no CLI. If a version you found is below 2.3.0 (from `--version`, or the name of Desktop's CLI folder), stop and ask the user to update OpenCode. If you found none of them, stop and ask the user to install OpenCode 2.3 or newer from https://opencode.ai.
-2. **Find the newest Relay version.** Run `npm view relay-opencode version`. Call the result `<version>`. If npm is not available, or it prints nothing or something that is not a plain version like `0.2.0` (for example `0.0.0-stage`, a placeholder npm shows while a release is held for review), use `latest` as `<version>`.
+2. **Use `latest`.** Install `relay-opencode@latest`, not a fixed version such as `relay-opencode@0.2.3`: OpenCode updates only a plugin that is not fixed to a version, so only then does the **Update Relay** button in Relay's panel work. Below, `<version>` is `latest`.
 3. **Find the config file.** The global config folder is `~/.config/opencode` (Windows: `%USERPROFILE%\.config\opencode`), or `$XDG_CONFIG_HOME/opencode` when that variable is set. Use `opencode.jsonc` if it exists there, else `opencode.json`. Never create a second config file next to an existing one. If neither exists, create `opencode.json` with the content `{}` and skip step 4.
 4. **Look, then back it up.** Read the `plugins` list of the config file.
    - If an entry is a folder path ending in `relay-opencode` (an install from source or a fixed copy), stop and ask the user whether to replace it, and change nothing. Never add a second Relay next to it: OpenCode would load Relay twice.
@@ -89,18 +89,19 @@ Follow these steps in order. Stop and ask the user when a step says so. Never pr
    3. Press **+ Choose a decider** and pick a decision model.
    4. Type `/relay on` in a chat, or use the Relay pill above the chat box.
 
-To remove Relay, run `opencode plugin remove relay-opencode@<version>` (or delete its entry from `plugins`) and restart OpenCode. Relay's saved settings stay in OpenCode's storage and come back if it is added again.
+To remove Relay, run `opencode plugin remove` with its entry, such as `relay-opencode@latest` (or delete its entry from `plugins`), and restart OpenCode. Relay's saved settings stay in OpenCode's storage and come back if it is added again.
 
 ## Update
 
-- **Installed from npm:** remove the old version and add the new one, then quit and reopen OpenCode:
+- **Installed as `relay-opencode@latest`:** when a newer Relay is out, the last row of the Relay panel shows **Update Relay**. Press it: OpenCode downloads the new version and reloads Relay, in about two minutes. Do it when no chat is working.
+- **Installed as a fixed version** (such as `relay-opencode@0.2.3`; the panel says so): it cannot update itself. Switch it to `@latest` once, then quit and reopen OpenCode:
 
   ```sh
-  opencode plugin remove relay-opencode@0.2.2
-  opencode plugin add relay-opencode@0.2.3
+  opencode plugin remove relay-opencode@0.2.3
+  opencode plugin add relay-opencode@latest
   ```
 
-  `plugin add` on its own adds a second entry next to the old one. By hand, change the version in the `plugins` entry instead.
+  `plugin add` on its own adds a second entry next to the old one. By hand, change the entry to `relay-opencode@latest` instead.
 - **From source or as a fixed copy:** see [the guide](docs/guide.md#update).
 
 Your settings are kept across updates.

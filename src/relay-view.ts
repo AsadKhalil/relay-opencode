@@ -82,6 +82,25 @@ export const priceTip = (borrowed: Borrowed) => !borrowed?.from ? undefined : bo
 export const RELAY_VERSION = '0.2.3';
 export const versionLabel = `Relay v${RELAY_VERSION}`;
 
+/** A plugin as OpenCode's `plugin.list` and `plugin.check` give it: only what the update line reads. */
+export type PluginEntry = { id?: string; source: { type: string; target?: string; version?: string; outdated?: boolean } };
+/** What the panel's last row says about updating Relay. Null says nothing: an install from a folder, or Relay not in the list. */
+export type RelayUpdate = { kind: 'current' | 'outdated'; target: string } | { kind: 'pinned'; target: string; version: string } | null;
+/**
+ * Relay's entry in OpenCode's plugin list. OpenCode's check and update move only a target that is not a fixed version (`relay-opencode@latest`
+ * or `relay-opencode`); a fixed one is never outdated and an update leaves it as it is (2.3.0, 1 Dec 2026).
+ */
+export function relayUpdate(plugins: readonly PluginEntry[]): RelayUpdate {
+  const source = plugins.find(item => item.id === 'relay-opencode')?.source;
+  if (source?.type !== 'package' || !source.target) return null;
+  const at = source.target.lastIndexOf('@'), tag = at > 0 ? source.target.slice(at + 1) : '';
+  if (/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(tag)) return { kind: 'pinned', target: source.target, version: tag };
+  return { kind: source.outdated ? 'outdated' : 'current', target: source.target };
+}
+export const pinnedNote = (update: { target: string; version: string }) =>
+  `Relay ${update.version} is a fixed version and cannot update itself. Switch it once: "opencode plugin remove ${update.target}", then "opencode plugin add relay-opencode@latest", and restart OpenCode.`;
+export const updateHint = 'A newer Relay is out. Updating takes about two minutes and reloads Relay, so do it when no chat is working.';
+
 const range = (low: number, high: number) => `${indexLabel(low)}–${indexLabel(high)}`;
 /** A hint in the index column: a bound (<, >) or a range, never a plain number, so it is not read as a score. */
 export function hintCell(hint: IndexHint | null | undefined): string {

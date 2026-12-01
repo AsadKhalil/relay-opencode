@@ -41,7 +41,8 @@ color-scheme:light;accent-color:var(--rl-plan);caret-color:var(--rl-ink);scrollb
 .rl kbd{padding:0 4px;border-radius:3px;background:var(--rl-paper);box-shadow:inset 0 -1px 0 var(--rl-rule);color:var(--rl-ink);font:600 11.5px/1.5 var(--rl-mono)}
 .rl-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;border-top:1px solid var(--rl-rail);color:var(--rl-ink2);font-size:11.5px}
 .rl-foot-r{display:flex;align-items:center;gap:8px}
-.rl-ver{color:var(--rl-ink2);font:600 11px/1 var(--rl-mono);font-variant-numeric:tabular-nums}
+.rl-upd{flex:none;margin:0 12px 8px;font-size:12px}
+.rl-ver{color:var(--rl-ink2);font:600 11px/1 var(--rl-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
 
 .rl-bay{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px;border-radius:5px;background:color-mix(in srgb,var(--rl-rail) 52%,var(--rl-bay))}
 .rl-bay-head{display:flex;align-items:baseline;gap:8px;min-width:0;padding:0 2px}
