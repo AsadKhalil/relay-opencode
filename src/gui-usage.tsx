@@ -36,6 +36,8 @@ export function UsagePanel(props: { session: MountedSession; css: string }): JSX
   const [provider, setProvider] = createSignal<string | null>(null), [effort, setEffort] = createSignal<string | null>(null);
   const [mode, setMode] = createSignal<string | null>(null), [project, setProject] = createSignal<string | null>(null);
   const [relay, setRelay] = createSignal<'any' | 'on' | 'off'>('any'), [kind, setKind] = createSignal<'any' | UsageKind>('any');
+  // This chat: only the chat the tab is open beside, and it follows when another chat is opened.
+  const [thisChat, setThisChat] = createSignal(false);
   const [metric, setMetric] = createSignal<Metric>('cost');
   const [log, setLog] = createSignal<{ session: MountedSession; value: Log }>();
   // What the switching plate compares with; kept while the tab is open.
@@ -44,7 +46,7 @@ export function UsagePanel(props: { session: MountedSession; css: string }): JSX
   const view = createMemo(() => log()?.session === props.session ? log() : undefined);
 
   const ask = async (session: MountedSession) => {
-    const query = { ...rangeOf(range(), new Date()), search: search(), provider: provider(), effort: effort(), mode: mode(), relay: relay(), kind: kind(), project: project() };
+    const query = { ...rangeOf(range(), new Date()), search: search(), provider: provider(), effort: effort(), mode: mode(), relay: relay(), kind: kind(), project: project(), chat: thisChat() ? session.id : null };
     const value = await session.server.client.rpc(RelayRpc).getUsageLog(query, { location: { directory: session.directory } }) as Log;
     if (value.directory !== session.directory) throw new Error('The usage came from a different project.');
     return value;
@@ -59,7 +61,7 @@ export function UsagePanel(props: { session: MountedSession; css: string }): JSX
     finally { if (mine === asked) setLoading(false); }
   };
   // Asked for when the tab opens, when the range or a filter changes, and every 30 seconds while it is open. The search waits for a pause in typing.
-  createEffect(on([range, search, provider, effort, mode, relay, kind, project, () => props.session], () => { void load(); }));
+  createEffect(on([range, search, provider, effort, mode, relay, kind, project, thisChat, () => props.session], () => { void load(); }));
   // The timer skips a tick while an answer is still coming, or while the tab is hidden, so slow answers never pile up.
   createEffect(() => { const text = typed(); const timer = setTimeout(() => setSearch(text.trim()), 300); onCleanup(() => clearTimeout(timer)); });
   const timer = setInterval(() => { if (!loading() && !document.hidden) void load(); }, REFRESH_MS); onCleanup(() => clearInterval(timer));
@@ -95,6 +97,10 @@ export function UsagePanel(props: { session: MountedSession; css: string }): JSX
     <div class="rl-body">
       <div class="rl-seg" role="group" aria-label="Time range">
         <For each={RANGES}>{item => <button type="button" class="rl-btn sm" aria-pressed={range() === item.id} onClick={() => setRange(item.id)}>{item.label}</button>}</For>
+      </div>
+      <div class="rl-seg" role="group" aria-label="Which chats">
+        <button type="button" class="rl-btn sm" aria-pressed={!thisChat()} onClick={() => setThisChat(false)}>All chats</button>
+        <button type="button" class="rl-btn sm" aria-pressed={thisChat()} onClick={() => setThisChat(true)}>This chat</button>
       </div>
       <Show when={search() || filtersOn()}>
         <div class="rl-note n-warn"><span class="rl-u-main">Filtered{search() ? `: "${search()}"` : ''}{filtersOn() ? `${search() ? ' and' : ':'} ${plural(filtersOn(), 'filter', 'filters')}` : ''}</span>
@@ -132,7 +138,7 @@ export function UsagePanel(props: { session: MountedSession; css: string }): JSX
           </div>
           <div class="rl-legend"><For each={chart()!.legend}>{item => <span><i class="rl-dot" style={{ background: item.color }} />{item.model}</span>}</For></div>
         </div>
-        <Show when={shown().value.matching} fallback={<p class="rl-small">No replies in this range{search() || filtersOn() ? ' with these filters' : ''}. Relay counts every chat from the version that brought this tab on.</p>}>
+        <Show when={shown().value.matching} fallback={<p class="rl-small">No replies in this range{thisChat() ? ' in this chat' : ''}{search() || filtersOn() ? ' with these filters' : ''}. Relay counts every chat from the version that brought this tab on.</p>}>
           <div class="rl-u-head"><h3>By model</h3><span class="rl-small">most spent first · click to show one</span></div>
           <ol class="rl-u-list"><For each={totals()}>{total => { const cell = totalCells(total); return <li>
             <button type="button" class="rl-u-item" title={`${total.model}: show only this model`} onClick={() => setTyped(total.model)}>

@@ -58,7 +58,7 @@ const usageTotal = { type: 'object', properties: {
 const usageQuery = { type: 'object', properties: {
   from: { type: 'string' }, to: { type: 'string' }, tzOffsetMinutes: { type: 'integer', minimum: -840, maximum: 840 }, timeZone: { anyOf: [{ type: 'string', maxLength: 64 }, { type: 'null' }] }, search: { type: 'string', maxLength: 200 },
   provider: nullableString, effort: nullableString, mode: nullableString, relay: { type: 'string', enum: ['any', 'on', 'off'] }, kind: { type: 'string', enum: ['any', 'chat', 'helper', 'summary'] },
-  project: nullableString,
+  project: nullableString, chat: nullableString,
 }, required: ['from', 'to', 'tzOffsetMinutes', 'search', 'provider', 'effort', 'mode', 'relay', 'kind', 'project'], additionalProperties: false } as const;
 const strings = { type: 'array', items: { type: 'string' } } as const;
 const usageDay = { type: 'object', properties: { day: { type: 'string' }, models: { type: 'array', items: { type: 'object', properties: { model: { type: 'string' }, cost: nullableString, tokens: { type: 'number' }, requests: { type: 'number' } }, required: ['model', 'cost', 'tokens', 'requests'], additionalProperties: false } } }, required: ['day', 'models'], additionalProperties: false } as const;

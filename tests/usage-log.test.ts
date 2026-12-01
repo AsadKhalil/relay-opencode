@@ -122,7 +122,7 @@ test('the Relay records of one chat are listed for the idle hook', async () => {
 });
 
 // Adding up for the tab: what the panel shows for a range and its filters.
-const query = (extra: Partial<UsageQuery> = {}): UsageQuery => ({ from: '2026-11-20T05:00:00.000Z', to: '2026-11-24T16:00:00.000Z', tzOffsetMinutes: -300, search: '', provider: null, effort: null, mode: null, relay: 'any', kind: 'any', project: null, timeZone: null, ...extra });
+const query = (extra: Partial<UsageQuery> = {}): UsageQuery => ({ from: '2026-11-20T05:00:00.000Z', to: '2026-11-24T16:00:00.000Z', tzOffsetMinutes: -300, search: '', provider: null, effort: null, mode: null, relay: 'any', kind: 'any', project: null, chat: null, timeZone: null, ...extra });
 const at = (time: string, extra: Partial<UsageRecord> = {}) => record(Date.parse(time), extra);
 const kimi = at('2026-11-23T15:00:00Z', { model: 'opencode-go/kimi-k3.1-pro', costByPrice: '0.1', relay: { mode: 'plan', note: null, from: null, start: null, deciderUsd: null } });
 const flash = at('2026-11-23T16:00:00Z', { model: 'opencode-go/glm-5.3-flash#high', costByPrice: '0.2', agent: 'build', kind: 'helper', project: 'C:/work/other' });
@@ -159,6 +159,13 @@ test('each filter narrows the records, totals and days alike', () => {
   assert.deepEqual(models({ project: 'C:/work/other' }), ['opencode-go/glm-5.3-flash#high']);
   const day = summarize(all, query({ relay: 'on' })).days.find(item => item.day === '2026-11-23')!;
   assert.deepEqual(day.models.map(model => model.model), ['opencode-go/kimi-k3.1-pro']);
+});
+
+test('the chat filter keeps one chat, its totals and days alike', () => {
+  const other = at('2026-11-23T17:00:00Z', { sessionID: 'ses-2', model: 'p/other', costByPrice: '0.3' });
+  const one = summarize([kimi, flash, other], query({ chat: 'ses-2' }));
+  assert.deepEqual([one.matching, one.totals.map(total => total.model), one.totals[0].cost], [1, ['p/other'], '0.3']);
+  assert.equal(summarize([kimi, flash, other], query({ chat: null })).matching, 3, 'no chat: every chat');
 });
 
 test('the filter lists come from the whole range, not the filtered part', () => {
@@ -234,6 +241,12 @@ test('the query takes an optional time zone, and refuses one that is not', () =>
   assert.equal(usageQueryOf(base).timeZone, null);
   assert.equal(usageQueryOf({ ...base, timeZone: 'America/New_York' }).timeZone, 'America/New_York');
   assert.throws(() => usageQueryOf({ ...base, timeZone: 'Not/AZone' }), /The time zone is not one\./);
+});
+
+test('the query takes an optional chat, and refuses one that is not', () => {
+  const base = { from: '2026-11-20T05:00:00.000Z', to: '2026-11-24T16:00:00.000Z', tzOffsetMinutes: -300, search: '', provider: null, effort: null, mode: null, relay: 'any', kind: 'any', project: null };
+  assert.deepEqual([usageQueryOf(base).chat, usageQueryOf({ ...base, chat: null }).chat, usageQueryOf({ ...base, chat: 'ses-2' }).chat], [null, null, 'ses-2']);
+  assert.throws(() => usageQueryOf({ ...base, chat: 7 }), /The chat filter is not one/);
 });
 
 test('a stored record with an impossible date is skipped, so the range still reads', async () => {

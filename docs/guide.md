@@ -108,6 +108,7 @@ Add models to **Plan**, **Execute** and **Review**: press **Add a model to …**
 The **Relay usage** tab shows every reply of every chat: with Relay on or off, `/relay` messages, helpers, and OpenCode's summaries of long chats. Open it with **Open usage** in the Relay panel, or **Open Relay usage** in the command palette. It counts from the version that brought it on, and keeps each record for 90 days.
 
 - **Range:** today, 7, 30 or 90 days, in your own time zone.
+- **All chats or This chat:** **This chat** shows only the chat the tab is open beside: what it spent, its replies, and under **Relay switching** how many times Relay moved it to another model and what that saved. It follows when you open another chat. The range still applies, so pick 90 days to see an older chat whole. A helper that a model starts is a chat of its own and is not counted in its parent's numbers.
 - **Spent, Tokens and Replies:** what the range cost where a price is known (it says how many replies have none), every token, and the replies and requests. In is what was read new, from a cache and into a cache; out includes reasoning.
 - **Chart:** one bar a day, split by model (the five largest, the rest as "other"), for cost, tokens or requests, with the tallest bar's value at the top and the days beneath. Hover over a bar for that day's numbers.
 - **By model:** one row a model, most spent first: its cost, provider, replies and tokens. Click a row to show only that model.

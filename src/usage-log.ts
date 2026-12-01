@@ -160,10 +160,10 @@ export async function readRecords(store: Pick<LogStore, 'scan'>, from: string, t
 
 // ---- Adding up for the tab ----
 
-/** What the tab asks for: a time range (ISO), the panel's offset from UTC in minutes (local = UTC + offset), and the filters. */
+/** What the tab asks for: a time range (ISO), the panel's offset from UTC in minutes (local = UTC + offset), and the filters. `chat` is one chat's id (This chat), null for every chat. */
 export type UsageQuery = {
   from: string; to: string; tzOffsetMinutes: number; search: string; provider: string | null; effort: string | null; mode: string | null;
-  relay: 'any' | 'on' | 'off'; kind: 'any' | UsageKind; project: string | null;
+  relay: 'any' | 'on' | 'off'; kind: 'any' | UsageKind; project: string | null; chat: string | null;
   /** The panel's IANA time zone: days follow its clock changes. Without it, every day uses `tzOffsetMinutes`. */
   timeZone: string | null;
 };
@@ -192,7 +192,7 @@ export function filterRecords(records: readonly UsageRecord[], query: UsageQuery
   return records.filter(record => (!search || nameOf(record).toLowerCase().includes(search))
     && (query.provider === null || providerOf(record) === query.provider) && (query.effort === null || effortOf(record) === query.effort)
     && (query.mode === null || modeOf(record) === query.mode) && (query.relay === 'any' || (query.relay === 'on') === (record.relay !== null))
-    && (query.kind === 'any' || record.kind === query.kind) && (query.project === null || record.project === query.project));
+    && (query.kind === 'any' || record.kind === query.kind) && (query.project === null || record.project === query.project) && (query.chat === null || record.sessionID === query.chat));
 }
 
 /** The days, totals and filter lists for a range. The filter lists come from every record given, so a filter never hides its own choices. */
@@ -247,6 +247,6 @@ export function usageQueryOf(input: unknown): UsageQuery {
   return {
     from: new Date(from).toISOString(), to: new Date(to).toISOString(), tzOffsetMinutes: whole(item.tzOffsetMinutes, -840, 840, 'The time zone offset'), search: item.search,
     provider: choice(item.provider, 'provider'), effort: choice(item.effort, 'effort'), mode: choice(item.mode, 'mode'), relay: item.relay, kind: item.kind as UsageQuery['kind'],
-    project: choice(item.project, 'project'), timeZone: timeZone as string | null,
+    project: choice(item.project, 'project'), chat: choice(item.chat ?? null, 'chat'), timeZone: timeZone as string | null,
   };
 }

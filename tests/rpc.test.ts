@@ -363,6 +363,17 @@ test("getUsageLog answers how Relay's switching did, in both views, and fits the
   assert.deepEqual(fits(RelayRpc.methods.getUsageLog.output, answer), []);
 });
 
+test('the chat filter answers for one chat: its switches and what it spent', async () => {
+  const data = new Map<string, unknown>();
+  movedChat(data);
+  putRecord(data, usageRecord('2026-11-24T12:00:00.000Z', { sessionID: 'ses-2', model: 'p/big', costByPrice: '0.004' }));
+  putRecord(data, usageRecord('2026-11-24T13:00:00.000Z', { sessionID: 'ses-2', model: 'p/cheap', costByPrice: '0.002', relay: { mode: 'execute', note: null, from: 'p/big', start: 'p/big', deciderUsd: '0' } }));
+  const [all, one] = await Promise.all([usageQuery(), usageQuery({ chat: 'ses-2' })].map(query => usageHost(data, undefined, { model: listing }).getUsageLog(query)));
+  assert.deepEqual([all.switching.default.switches, one.switching.default.switches], [[{ model: 'p/cheap', count: 2 }], [{ model: 'p/cheap', count: 1 }]]);
+  assert.deepEqual([all.switching.default.spent, one.switching.default.spent, one.matching], ['0.012', '0.006', 2]);
+  assert.deepEqual(fits(RelayRpc.methods.getUsageLog.input, usageQuery({ chat: 'ses-2' }), 'input'), []);
+});
+
 test('with the model list late, switching is null and the rest of the answer comes', async () => {
   const data = new Map<string, unknown>();
   movedChat(data);
