@@ -79,7 +79,7 @@ export const borrowedNote = "* The model's price on its maker's API, from Artifi
 export const priceTip = (borrowed: Borrowed) => !borrowed?.from ? undefined : borrowed.from === 'free' ? 'OpenCode offers this model free (by its name)' : `${sourceName(borrowed)}'s price for this model on its maker's API`;
 
 /** Which Relay the panel is: change it with every version; a test keeps it equal to package.json. */
-export const RELAY_VERSION = '0.2.3';
+export const RELAY_VERSION = '0.2.4';
 export const versionLabel = `Relay v${RELAY_VERSION}`;
 
 /** A plugin as OpenCode's `plugin.list` and `plugin.check` give it: only what the update line reads. */

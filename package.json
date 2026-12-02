@@ -1,6 +1,6 @@
 {
   "name": "relay-opencode",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Relay for OpenCode: picks the model for each message (plan, execute or review), switches the chat to it, and sends the message.",
   "license": "MIT",
   "repository": {

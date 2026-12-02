@@ -1736,3 +1736,9 @@ Scratch roots `C:\relay-upd-probe` to `C:\relay-upd-probe4` (config, data, cache
 The panel's three states (up to date, a newer Relay with **Update Relay**, a fixed version) were checked in `npm run preview:panel` with a fake plugin list only.
 
 **Not tested:** the button in Desktop; whether Desktop reloads the panel itself after the update; an update while a chat is working; OpenCode 2.4.x's check and update.
+
+## 2026-12-02 — Release check for 0.2.4 (Windows 11; stock OpenCode 2.3.0 CLI, isolated)
+
+`npm run smoke:host:model` passed on the 0.2.4 build, with the usage query that now takes `chat` (This chat): the usage records, the ranges and the switching plate came back as before. Typecheck, 382 unit tests, build and the package check passed.
+
+**Not tested:** This chat and Update Relay in Desktop; the smoke never sends `chat` and has no panel.
