@@ -58,10 +58,10 @@ test('not sure means Plan and never build; a model with no effort is sent withou
   assert.deepEqual(input(g, 'switchAgent'), { sessionID: 'ses-1', agent: 'plan' });
 });
 
-test('a decider error, a slow decider and an unset decider each send unchanged with no switch and no wait', async () => {
-  for (const [options, note] of [[{ decision: new Error('boom') }, /gave no answer: boom/], [{ decision: 'never', decideMs: 20 }, /took longer than/], [{ settings: { decider: null } }, /no decider chosen/]] as const) {
+test('a decider error, a slow decider and an unset decider each send unchanged with no switch, and with no decider a busy chat is not waited for', async () => {
+  for (const [options, note] of [[{ decision: new Error('boom') }, /gave no answer: boom/], [{ decision: 'never', decideMs: 20 }, /took longer than/], [{ settings: { decider: null }, busyMs: 2000 }, /no decider chosen/]] as const) {
     const f = fakeRelay(options as never); await run(f);
-    assert.deepEqual(switches(f), []); assert.equal(names(f).includes('wait'), false); assert.deepEqual(prompts(f), sent);
+    assert.deepEqual(switches(f), []); assert.equal(names(f).includes('wait'), !('settings' in options)); assert.deepEqual(prompts(f), sent);
     const record = await last(f);
     assert.match(record.note!, note); assert.deepEqual([record.mode, record.model, record.confidence, record.fit], [null, null, null, null]);
   }
@@ -93,7 +93,24 @@ test('a picture goes only to a model with image input, and is neither sized nor 
   for (const file of [{ uri: 'file:///repo/a.txt', name: 'a.txt' }, { uri: 'file:///repo/png.md' }, {}]) assert.equal(isPicture(file), false);
 });
 
-test('a busy chat is waited for before any switch; after the ceiling, or when the wait fails, the message goes unchanged', async () => {
+// 22 Dec 2026: /relay read the chat first and waited after, so "implement it" typed during a plan was judged by the reply before that plan.
+test('/relay waits for the running reply before it reads the chat, so the decider sees how that reply ended', async () => {
+  const said = (text: string) => ({ type: 'assistant', content: [{ type: 'text', text }] }), messages: unknown[] = [{ type: 'user', id: 'm1', text: 'look around' }, said('The reply before.'), { type: 'user', id: 'm2', text: 'plan it' }];
+  const f = fakeRelay({ messages }), wait = f.deps.session.wait;
+  f.deps.session = { ...f.deps.session, wait: async (input: never) => { await wait(input); if (messages.length === 3) messages.push(said('Plan: two steps.')); } } as never;
+  await run(f);
+  assert.ok(names(f).indexOf('idle') < names(f).indexOf('context'));
+  assert.match(input(f, 'decisions').input[0].text, /The end of the chat's last reply: "Plan: two steps\."/);
+});
+
+test('a /relay message that waits for the running reply says so, because it shows nowhere in the chat until it is sent', async () => {
+  const waits = fakeRelay({ busyMs: 450 }); await run(waits);
+  assert.deepEqual(waits.notices, [['ses-1', 'This chat is still working. Relay sends your message when it is done.']]);
+  const soon = fakeRelay({ busyMs: 20 }); await run(soon);
+  assert.deepEqual(soon.notices, [], 'a wait that nobody notices needs no words');
+});
+
+test('a busy chat is waited for before any switch; after the ceiling, or when the wait fails, the message goes unchanged and the decider is not asked', async () => {
   const f = fakeRelay({ busyMs: 30 }); await run(f);
   assert.ok(names(f).indexOf('idle') < names(f).indexOf('switchAgent'));
   const stuck = fakeRelay({ busyMs: 300, waitMs: 20 }); await run(stuck);
@@ -102,6 +119,7 @@ test('a busy chat is waited for before any switch; after the ceiling, or when th
   const broken = fakeRelay({ fail: { wait: new Error('no such chat') } }); await run(broken);
   assert.deepEqual(switches(broken), []); assert.deepEqual(prompts(broken), sent);
   assert.equal((await last(broken)).note, 'could not wait for the chat: no such chat');
+  assert.deepEqual([stuck, broken].map(fake => names(fake).includes('decisions')), [false, false]);
 });
 
 test('blank text is refused, and nothing is asked or sent', async () => {
@@ -183,10 +201,10 @@ test('a toggle waits its turn in the chat, after a /relay message typed before i
   assert.deepEqual(order, ['prompt', 'storageSet']);
 });
 
-test('a chat already on the chosen agent and model is not switched again, and is not waited for either', async () => {
-  const f = fakeRelay({ chat: { agent: 'build', model: { providerID: 'p', id: 'exec', variant: 'high' } }, busyMs: 1000, waitMs: 20 }); await run(f);
-  const g = fakeRelay({ chat: { agent: 'plan', model: { providerID: 'p', id: 'plan', variant: 'default' } }, decision: { choice: 'plan', confidence: 0.9 }, busyMs: 1000, waitMs: 20 }); await run(g);
-  for (const fake of [f, g]) { assert.equal(names(fake).some(name => name.startsWith('switch') || name === 'wait'), false, 'nothing to switch, so the chat is not waited for'); assert.equal(prompts(fake).length, 1); }
+test('a chat already on the chosen agent and model is not switched again, and is waited for only before it is read', async () => {
+  const f = fakeRelay({ chat: { agent: 'build', model: { providerID: 'p', id: 'exec', variant: 'high' } }, busyMs: 30 }); await run(f);
+  const g = fakeRelay({ chat: { agent: 'plan', model: { providerID: 'p', id: 'plan', variant: 'default' } }, decision: { choice: 'plan', confidence: 0.9 }, busyMs: 30 }); await run(g);
+  for (const fake of [f, g]) { assert.deepEqual(names(fake).filter(name => name.startsWith('switch') || name === 'wait'), ['wait'], 'nothing to switch, so it is not waited for again'); assert.equal(prompts(fake).length, 1); }
   assert.deepEqual([(await last(f)).model, (await last(g)).model], ['p/exec#high', 'p/plan']);
 });
 

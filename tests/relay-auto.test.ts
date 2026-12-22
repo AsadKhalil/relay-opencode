@@ -82,6 +82,7 @@ test('a busy chat is not waited for: nothing is switched and the record says why
   const started = Date.now();
   await relayAutoHook(f.deps)(event('fix the login test'));
   assert.ok(Date.now() - started < 1500, 'held for the short check only');
+  assert.ok(names(f).indexOf('decisions') < names(f).indexOf('wait') && names(f).includes('decisions'), 'the hook asks first: the reply may end meanwhile');
   assert.deepEqual(switches(f), []);
   assert.equal((await last(f)).note, 'the chat was still busy after 0.3 seconds');
 });

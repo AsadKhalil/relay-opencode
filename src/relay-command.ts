@@ -115,9 +115,10 @@ export const unplaced: Placed['outcome'] = { mode: null, confidence: null, fit: 
 /**
  * Decides which mode and model fit one message and puts the chat on them. It never throws: what goes wrong becomes a note, and the chat
  * stays as it is from there on. `unsure` is what an answer under 0.6 means; `timing.waitMs` is how long a busy chat is waited for; `window` says
- * that the message came from a window, which sends its own model picker's choice, and not from the terminal app.
+ * that the message came from a window, which sends its own model picker's choice, and not from the terminal app; `waitFirst` waits for a running
+ * reply before the chat is read, so that the decider sees how that reply ended.
  */
-export async function placeMessage(deps: RelayDeps, timing: Timing, input: { readonly sessionID: Session.ID; readonly prompt: PromptInput.Prompt; readonly unsure: 'plan' | 'stay'; readonly uploads?: readonly Upload[]; readonly window?: boolean }): Promise<Placed> {
+export async function placeMessage(deps: RelayDeps, timing: Timing, input: { readonly sessionID: Session.ID; readonly prompt: PromptInput.Prompt; readonly unsure: 'plan' | 'stay'; readonly uploads?: readonly Upload[]; readonly window?: boolean; readonly waitFirst?: boolean }): Promise<Placed> {
   const { sessionID, prompt } = input, { waitMs, sizeMs, readMs } = timing;
   const outcome: Placed['outcome'] = { ...unplaced };
   const notes: string[] = [];
@@ -153,6 +154,13 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
   };
   const place = async (): Promise<void> => {
     await putBack();
+    // With no decider, or settings that cannot be read, nothing can change, so there is nothing to wait for.
+    if (input.waitFirst && await spare(async () => (await getRelaySettings(deps.store)).decider) !== null) {
+      // Until it is sent, the message shows nowhere in the chat, so a wait that a person notices is told.
+      const waiting = setTimeout(() => deps.notify(sessionID, 'This chat is still working. Relay sends your message when it is done.'), 300);
+      const busy = await idle(); clearTimeout(waiting);
+      if (busy !== null) { notes.push(busy); return; }
+    }
     const read = await within(() => Promise.all([
       reading('the settings', () => getRelaySettings(deps.store)), reading('the chat', () => deps.session.get({ sessionID })), reading('the model list', deps.chatModels),
       spare(() => deps.session.context({ sessionID })), spare(() => recentDecisions(deps.store)), spare(() => readStored(deps.store)),
@@ -251,7 +259,7 @@ export function relayCommand(deps: RelayDeps) {
   const turns = new Map<string, Promise<void>>();
 
   async function relay({ sessionID, prompt, delivery }: Invocation): Promise<void> {
-    const placed = await placeMessage(deps, timing, { sessionID, prompt, unsure: 'plan' });
+    const placed = await placeMessage(deps, timing, { sessionID, prompt, unsure: 'plan', waitFirst: true });
     let failure: { error: unknown } | undefined, sent: unknown;
     // The marker tells the hook of a chat whose switch is on that this message is placed already. The host keeps it with the message and does not send it to the model.
     try { sent = await deps.session.prompt({ ...prompt, sessionID, delivery, metadata: { relay: 'sent' } }); } catch (error) { failure = { error }; placed.notes.push(`the message could not be sent: ${brief(error)}`); }
