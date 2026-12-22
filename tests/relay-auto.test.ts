@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BUSY_CHECK_MS, relayAutoHook, relayReplyHook } from '../src/relay-auto.js';
-import { CATCH_UP_MS, notePick } from '../src/relay-command.js';
+import { CATCH_UP_MS, notePick, relayCommand, turnOff } from '../src/relay-command.js';
 import { recentDecisions } from '../src/relay-store.js';
 import { reviewRules } from '../src/router.js';
 import { fakeModels, fakeRelay } from './relay-fakes.js';
@@ -202,6 +202,30 @@ test('any other model is not taken back like that, nor is the old one later on o
   failing.deps.session = { ...session, switchModel: async (input: never) => { if (++tries === 1) throw new Error('model gone'); return session.switchModel(input); } } as never;
   await relayAutoHook(failing.deps)(event('and the docs'));
   assert.deepEqual([failing.chat.model.id, (await last(failing)).note], ['exec', "Relay's model not put back: model gone"], 'the message is still placed');
+});
+
+// The message after a one-off `/relay` comes with the late box's model just the same, and there Relay's switch is off.
+test('after a single /relay message the late box is taken back too; that is all Relay does in a chat with the switch off, and nothing after /relay off', async () => {
+  const old = { providerID: 'p', id: 'usual', variant: 'default' }, once = async () => { const f = fakeRelay(); await relayCommand(f.deps).execute({ sessionID: 'ses-1', prompt: { text: 'fix the login test' }, delivery: 'steer' } as never); f.chat.model = old; f.calls.length = 0; return f; };
+  const quick = await once(); await relayAutoHook(quick.deps)(event('and the docs'));
+  assert.deepEqual([switches(quick), quick.chat.model, names(quick).includes('decisions')], [['switchModel'], { providerID: 'p', id: 'exec', variant: 'high' }, false]);
+  const later = await once(); later.deps.left.get('ses-1')!.at -= CATCH_UP_MS; await relayAutoHook(later.deps)(event('and the docs'));
+  const window = await once(); await relayAutoHook(window.deps)(event('and the docs', { model: { providerID: 'p', modelID: 'usual' } }));
+  const off = await once(); await turnOff(off.deps, 'ses-1' as never, 1000); off.calls.length = 0; await relayAutoHook(off.deps)(event('and the docs'));
+  assert.deepEqual([later, window, off].map(f => [switches(f), f.chat.model.id]), [[[], 'usual'], [[], 'usual'], [[], 'usual']]);
+});
+
+// 22 Dec 2026 (review): with a slow decider, a message was still moved after the person had turned Relay off and read which model the chat stays on.
+test('a message that is still being placed when Relay is turned off stays where the chat is', async () => {
+  for (const moment of ['while the decider works', 'while the chat is waited for'] as const) {
+    const f = turnOn(fakeRelay({ chat: { agent: 'build' }, decision: { choice: 'review', confidence: 0.95 } })), { decide, session } = f.deps;
+    const off = async () => { await turnOff(f.deps, 'ses-1' as never, 1000); f.calls.length = 0; };
+    if (moment === 'while the decider works') f.deps.decide = async (...args) => { const answer = await decide(...args); await off(); return answer; };
+    else f.deps.session = { ...session, wait: async (input: never) => { await session.wait(input); await off(); } } as never;
+    await relayAutoHook(f.deps)(event('look at my change'));
+    assert.deepEqual([switches(f), f.chat.agent, f.chat.model.id], [[], 'build', 'usual'], moment);
+    assert.deepEqual(f.notices, [['ses-1', 'Relay did not place this message: Relay was turned off in this chat meanwhile.']]);
+  }
 });
 
 test('a call that never answers or throws never holds the message long, and the hook never rejects', async () => {

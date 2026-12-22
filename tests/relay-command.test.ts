@@ -106,8 +106,8 @@ test('/relay waits for the running reply before it reads the chat, so the decide
 test('a /relay message that waits for the running reply says so, because it shows nowhere in the chat until it is sent', async () => {
   const waits = fakeRelay({ busyMs: 450 }); await run(waits);
   assert.deepEqual(waits.notices, [['ses-1', 'This chat is still working. Relay sends your message when it is done.']]);
-  const soon = fakeRelay({ busyMs: 20 }); await run(soon);
-  assert.deepEqual(soon.notices, [], 'a wait that nobody notices needs no words');
+  const soon = fakeRelay({ busyMs: 20 }); await run(soon); await sleep(350);
+  assert.deepEqual(soon.notices, [], 'a wait that nobody notices needs no words, also not afterwards');
 });
 
 test('a busy chat is waited for before any switch; after the ceiling, or when the wait fails, the message goes unchanged and the decider is not asked', async () => {

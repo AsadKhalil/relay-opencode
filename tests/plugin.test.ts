@@ -101,15 +101,19 @@ test('a notice goes out as an event of the plugin, and one that cannot be sent n
 });
 
 test("a pick that the terminal part reports reaches the hook, which turns Relay off in that chat", async () => {
-  const chat = { agent: 'build', model: { providerID: 'p', id: 'm' } }, records = new Map<string, unknown>([['relay/on/ses-b', true]]), host = commandHost(records, { chat });
-  await plugin.setup(host.ctx as never);
-  const message = () => host.sessionHooks.find(hook => hook.name === 'prompt')!.handler({ sessionID: 'ses-b', messageID: 'm1', delivery: 'steer', prompt: { text: 'Check the diff for mistakes.' } });
-  await message();
-  await host.calls.handlers.pickedModel({ sessionID: 'ses-b', model: { providerID: 'p', id: 'other', variant: null } }, {});
-  chat.model = { providerID: 'p', id: 'other' };
-  await message();
-  assert.notEqual(records.get('relay/on/ses-b'), true);
-  assert.match((host.emitted.at(-1) as [string, { message: string }])[1].message, /^You picked the model yourself, so Relay is off in this chat\./);
+  // The second time OpenCode sets the plugin up again before the pick, as it does after about an hour without use: Relay then remembers no chat.
+  for (const again of [false, true]) {
+    const chat = { agent: 'build', model: { providerID: 'p', id: 'm' } }, records = new Map<string, unknown>([['relay/on/ses-b', true]]); let host = commandHost(records, { chat });
+    await plugin.setup(host.ctx as never);
+    const message = () => host.sessionHooks.find(hook => hook.name === 'prompt')!.handler({ sessionID: 'ses-b', messageID: 'm1', delivery: 'steer', prompt: { text: 'Check the diff for mistakes.' } });
+    await message();
+    if (again) { host = commandHost(records, { chat }); await plugin.setup(host.ctx as never); }
+    await host.calls.handlers.pickedModel({ sessionID: 'ses-b', model: { providerID: 'p', id: 'other', variant: null } }, {});
+    chat.model = { providerID: 'p', id: 'other' };
+    await message();
+    assert.notEqual(records.get('relay/on/ses-b'), true, `set up again: ${again}`);
+    assert.match((host.emitted.at(-1) as [string, { message: string }])[1].message, /^You picked the model yourself, so Relay is off in this chat\./);
+  }
 });
 
 test('the helper hook as registered asks the host\'s decision call and gives a checking helper the Review model', async () => {

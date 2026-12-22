@@ -7,7 +7,7 @@ import type { Session } from '@opencode/schema/session';
 import { backupNote, firstRequest, LATE, lastReply, within, type DecideInput } from './decider.js';
 import type { ListedModel } from './inventory.js';
 import { chatFacts } from './chat-facts.js';
-import { chatStart, getRelaySettings, hostVariant, modelName, modes, recentDecisions, recordDecision, setChatStart, setChatSwitch, type Decision, type RelayStore } from './relay-store.js';
+import { chatStart, chatSwitch, getRelaySettings, hostVariant, modelName, modes, recentDecisions, recordDecision, setChatStart, setChatSwitch, type Decision, type RelayStore } from './relay-store.js';
 import { brief, linesFor, REVIEW_RULES_KEY, reviewRules, route, sizesFor, type DeciderAnswer } from './router.js';
 import { readStored, standingsOf } from './standings.js';
 import type { ModelChoice } from './settings.js';
@@ -15,7 +15,7 @@ import type { ModelChoice } from './settings.js';
 // `/relay <message>` in a normal chat: ask the decider which mode, and which of that mode's models, fit the message; put the chat on that agent and model; send the message.
 // The message is sent once and unchanged whatever goes wrong before the send, and the note in the record says what happened.
 
-/** What Relay left a chat on. Kept in memory only, so after a reload a hand pick counts again from the chat's next message on. */
+/** What Relay left a chat on. Kept in memory only: after a reload, a chat's next message or hand pick fills it in again. */
 // shortcut: an entry stays until the next reload, a few hundred bytes for each chat that Relay placed.
 export type Left = {
   agent: string | null; model: ModelChoice | null;
@@ -29,7 +29,7 @@ export const CATCH_UP_MS = 2000;
 const sameChoice = (a: ModelChoice | null, b: ModelChoice | null) => a !== null && b !== null && modelName(a) === modelName(b);
 /** Whether `model` is the one from before Relay's last switch, so soon after it that the message box may only be late. */
 const lateBox = (left: Left, model: ModelChoice | null) => Date.now() - left.at < CATCH_UP_MS && sameChoice(model, left.from);
-/** The terminal part saw a person change the model or its effort in the message box (src/tui.ts). It counts for the chat's next message; a chat that Relay does not remember has nothing to compare it with. */
+/** The terminal part saw a person change the model or its effort in the message box (src/tui.ts). It counts for the chat's next message, and only in a chat that Relay remembers (`standsOn`). */
 export function notePick(left: Map<string, Left>, sessionID: string, model: ModelChoice): void {
   const entry = left.get(sessionID);
   if (entry && !lateBox(entry, model)) entry.picked = model;
@@ -88,11 +88,36 @@ export async function fileSize(uri: string): Promise<number | null> {
 }
 
 type ChatNow = Awaited<ReturnType<RelayDeps['session']['get']>>;
+/** Null when the work was done, else why it was not: it failed, or gave no answer within `ms`. */
+async function tried(what: string, work: () => Promise<unknown>, ms: number): Promise<string | null> {
+  try { return await within(work, ms) === LATE ? `${what}: no answer within ${ms / 1000} seconds` : null; } catch (error) { return `${what}: ${brief(error)}`; }
+}
+const switchTo = (session: Pick<RelayDeps['session'], 'switchModel'>, sessionID: Session.ID, { providerID, id, variant }: ModelChoice) => session.switchModel({ sessionID, model: { providerID, id, ...(variant === null ? {} : { variant }) } });
 const modelOf = (chat: Pick<ChatNow, 'model'>): ModelChoice | null => chat.model ? { providerID: chat.model.providerID, id: chat.model.id, variant: hostVariant(chat.model.variant) } : null;
 /** The chat as it is now, or null when that cannot be read in time. */
 async function chatNow(deps: { session: Pick<RelayDeps['session'], 'get'> }, sessionID: Session.ID, ms: number): Promise<ChatNow | null> {
   const chat = await within(() => deps.session.get({ sessionID }), ms).catch(() => LATE);
   return typeof chat === 'symbol' ? null : chat;
+}
+/** What a chat is on now, remembered as if Relay had left it there, or null when that cannot be read in time. */
+export async function standsOn(deps: { session: Pick<RelayDeps['session'], 'get'> }, sessionID: Session.ID, ms: number): Promise<Left | null> {
+  const chat = await chatNow(deps, sessionID, ms);
+  return chat && { agent: chat.agent ?? null, model: modelOf(chat), from: null, at: 0 };
+}
+/**
+ * The terminal app sends its message box's model along with every message. A box that has not caught up with Relay's last switch takes the
+ * chat back to the model before it, and a running reply goes on with that one. So Relay's model goes back at once, before anything slow, and
+ * also while the chat is working: the one time Relay switches a working chat (the owner, 22 Dec 2026). Not for a message from a window, which
+ * sends its own model picker's choice. It never throws, and gives why Relay's model could not be put back, else null.
+ */
+export async function putBack(deps: Pick<RelayDeps, 'left' | 'session'>, sessionID: Session.ID, ms: number): Promise<string | null> {
+  const left = deps.left.get(sessionID), model = left?.model;
+  if (!left || !model || !lateBox(left, left.from)) return null;
+  const chat = await chatNow(deps, sessionID, ms);
+  if (chat === null || !sameChoice(modelOf(chat), left.from)) return null;
+  const failed = await tried("Relay's model not put back", () => switchTo(deps.session, sessionID, model), ms);
+  if (failed === null) left.at = Date.now();
+  return failed;
 }
 /**
  * The model that a person picked by hand, when this message comes with it: the terminal part said so, the chat is on it, and it is not Relay's
@@ -123,8 +148,9 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
   const outcome: Placed['outcome'] = { ...unplaced };
   const notes: string[] = [];
   const attempt = async (what: string, work: () => Promise<unknown>): Promise<boolean> => {
-    try { if (await within(work, readMs) !== LATE) return true; notes.push(`${what}: no answer within ${readMs / 1000} seconds`); } catch (error) { notes.push(`${what}: ${brief(error)}`); }
-    return false;
+    const failed = await tried(what, work, readMs);
+    if (failed !== null) notes.push(failed);
+    return failed === null;
   };
   const sized = async (uri: string): Promise<number | null> => {
     try { const bytes = await within(() => deps.fileSize(uri), sizeMs); return typeof bytes === 'number' && Number.isFinite(bytes) && bytes >= 0 ? bytes : null; } catch { return null; }
@@ -141,20 +167,9 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
   const spare = async <T>(work: () => Promise<T>): Promise<T | null> => {
     try { const value = await within(work, Math.min(readMs / 2, 1000)); return value === LATE ? null : value; } catch { return null; }
   };
-  const switchTo = (what: string, { providerID, id, variant }: ModelChoice) => attempt(what, () => deps.session.switchModel({ sessionID, model: { providerID, id, ...(variant === null ? {} : { variant }) } }));
-  /**
-   * The terminal app sends its message box's model along with every message. A box that has not caught up with Relay's last switch takes the
-   * chat back to the model before it, and a running reply goes on with that one. So Relay's model goes back at once, before anything slow, and
-   * also while the chat is working: the one time Relay switches a working chat (the owner, 22 Dec 2026).
-   */
-  const putBack = async (): Promise<void> => {
-    const left = deps.left.get(sessionID);
-    if (input.window || !left?.model || !lateBox(left, left.from)) return;
-    const chat = await chatNow(deps, sessionID, readMs);
-    if (chat !== null && sameChoice(modelOf(chat), left.from) && await switchTo("Relay's model not put back", left.model)) left.at = Date.now();
-  };
   const place = async (): Promise<void> => {
-    await putBack();
+    const stuck = input.window ? null : await putBack(deps, sessionID, readMs);
+    if (stuck !== null) notes.push(stuck);
     // With no decider, or settings that cannot be read, nothing can change, so there is nothing to wait for.
     if (input.waitFirst && await spare(async () => (await getRelaySettings(deps.store)).decider) !== null) {
       // Until it is sent, the message shows nowhere in the chat, so a wait that a person notices is told.
@@ -204,8 +219,10 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
       const busy = await idle();
       if (busy !== null) { notes.push(busy); return; }
     }
+    // The pill or a hand pick can turn Relay off while the decider works. The person was then told what the chat stays on, so it stays there.
+    if (input.unsure === 'stay' && await spare(() => chatSwitch(deps.store, sessionID)) === false) { notes.push('Relay was turned off in this chat meanwhile'); return; }
     if (agentChanges && await attempt('agent not switched', () => deps.session.switchAgent({ sessionID, agent: result.agent }))) left.agent = result.agent;
-    const on = !modelChanges || await switchTo('model not switched', result.model);
+    const on = !modelChanges || await attempt('model not switched', () => switchTo(deps.session, sessionID, result.model));
     if (on && modelChanges) Object.assign(left, { model: { providerID, id, variant }, from: current, at: Date.now() });
     if (on) Object.assign(outcome, { model: modelName(result.model), fit: result.fit });
     // The chat's first real move keeps where it started. The message does not wait for the write, and a failed one is not reported.
@@ -236,16 +253,17 @@ const saveSwitch = async (store: RelayStore, sessionID: string, on: boolean, rea
 /** Turns Relay on in a chat, for `/relay on` and the pill alike. What the chat is on now is remembered, so a pick made before its next message counts, and an earlier one is forgotten. */
 export async function turnOn(deps: Pick<RelayDeps, 'store' | 'left'> & { session: Pick<RelayDeps['session'], 'get'> }, sessionID: Session.ID, readMs: number): Promise<void> {
   await saveSwitch(deps.store, sessionID, true, readMs);
-  const chat = await chatNow(deps, sessionID, readMs);
-  if (chat === null) deps.left.delete(sessionID);
-  else deps.left.set(sessionID, { agent: chat.agent ?? null, model: modelOf(chat), from: null, at: 0 });
+  const now = await standsOn(deps, sessionID, readMs);
+  if (now === null) deps.left.delete(sessionID); else deps.left.set(sessionID, now);
 }
 /**
  * Turns Relay off in a chat, for `/relay off`, the pill and a hand pick alike: the switch goes, and so do the review rules, which would otherwise stay with
- * the chat. The chat keeps its model and agent, and the answer says which. It fails only when the switch cannot be saved.
+ * the chat. The chat keeps its model and agent, and the answer says which; Relay forgets it, so nothing is put back there. It fails only when
+ * the switch cannot be saved.
  */
-export async function turnOff(deps: Pick<RelayDeps, 'store'> & { session: Pick<RelayDeps['session'], 'get' | 'instructions'> }, sessionID: Session.ID, readMs: number): Promise<string> {
+export async function turnOff(deps: Pick<RelayDeps, 'store' | 'left'> & { session: Pick<RelayDeps['session'], 'get' | 'instructions'> }, sessionID: Session.ID, readMs: number): Promise<string> {
   await saveSwitch(deps.store, sessionID, false, readMs);
+  deps.left.delete(sessionID);
   const [chat] = await Promise.all([
     chatNow(deps, sessionID, readMs),
     within(() => deps.session.instructions.entry.remove({ sessionID, key: REVIEW_RULES_KEY }), readMs).catch(() => LATE),

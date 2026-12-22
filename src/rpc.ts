@@ -12,7 +12,7 @@ import { INDEX_SOURCE, loadIndexTable } from './intelligence.js';
 import { AA_CREDIT, AA_SOURCE, getPriceKey, loadAaModels, setPriceKey } from './artificial-analysis.js';
 import { dayCounter, filterRecords, oldestRecord, priceFromList, pruneRecords, readRecords, summarize, usageQueryOf, type LogStore } from './usage-log.js';
 import { switchingOf } from './switching.js';
-import { notePick, timingOf, turnOff, turnOn, type RelayDeps } from './relay-command.js';
+import { notePick, standsOn, timingOf, turnOff, turnOn, type RelayDeps } from './relay-command.js';
 import type { ModelChoice } from './settings.js';
 
 const chatID = (input: unknown) => { const id = (input as { sessionID: string }).sessionID.trim(); if (!id) throw new Error('Name the chat'); return id; };
@@ -114,7 +114,11 @@ export function registerRpc(context: Pick<Plugin.Context, 'rpc' | 'location' | '
       return { on };
     },
     pickedModel: async input => {
-      notePick(left, chatID(input), (input as { model: ModelChoice }).model);
+      const sessionID = chatID(input) as Session.ID;
+      // After OpenCode set the plugin up again Relay remembers no chat. This one is still on what it was: the picked model goes out with the next message.
+      const now = left.has(sessionID) ? null : await standsOn(chats, sessionID, timingOf({}).readMs);
+      if (now !== null && !left.has(sessionID)) left.set(sessionID, now);
+      notePick(left, sessionID, (input as { model: ModelChoice }).model);
       return {};
     },
     testDecider: async input => {

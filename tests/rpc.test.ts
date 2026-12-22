@@ -66,7 +66,7 @@ const noModes = { plan: [], execute: [], review: [] };
 const picked = (name: string, value: unknown, confidence: number) => ({ type: 'choice', name, choice: value, probabilities: [], confidence });
 /** Two project folders on one host: plugin storage is shared, the chat models are p/m (effort high) and p/deep, and the only decision model is d/judge. */
 function relayHost(fetcher: typeof fetch = (async () => { throw new Error('no network in tests'); }) as typeof fetch) {
-  const data = new Map<string, unknown>(), requests: any[] = [], removed: unknown[] = []; let lists = 0;
+  const data = new Map<string, unknown>(), requests: any[] = [], removed: unknown[] = []; let lists = 0, onGet = () => {};
   let reply: unknown = { answers: [picked('mode', 'review', 0.97)], cost: 0 };
   const left = new Map<string, Left>();
   const storage = { async get(key: string) { return structuredClone(data.get(key)); }, async set(key: string, value: unknown) { data.set(key, structuredClone(value)); }, async remove(key: string) { data.delete(key); } };
@@ -74,24 +74,28 @@ function relayHost(fetcher: typeof fetch = (async () => { throw new Error('no ne
   const connect = async (directory: string) => {
     let handlers: any;
     await registerRpc({
-      location: { directory }, storage, session: { async get() { return { agent: 'plan', model: { providerID: 'p', id: 'deep', variant: 'default' } }; }, instructions: { entry: { async remove(input: unknown) { removed.push(input); } } } },
+      location: { directory }, storage, session: { async get() { onGet(); return { agent: 'plan', model: { providerID: 'p', id: 'deep', variant: 'default' } }; }, instructions: { entry: { async remove(input: unknown) { removed.push(input); } } } },
       model: { async list(input: { types?: string[] }) { lists++; return { data: input.types?.includes('decision') ? [listed('d', 'judge')] : [listed('p', 'm', ['high']), listed('p', 'deep')] }; } },
       experimental: { generate: { async decisions(request: unknown) { requests.push(request); return reply; } } },
       rpc: { async register(_d: unknown, h: unknown) { handlers = asClient(h); return { async dispose() {} }; } },
     } as never, { fetcher, left });
     return handlers;
   };
-  return { storage, requests, removed, left, connect, answer(next: unknown) { reply = next; }, lists: () => lists };
+  return { storage, requests, removed, left, connect, answer(next: unknown) { reply = next; }, lists: () => lists, whileReading(work: () => void) { onGet = work; } };
 }
 
-test('pickedModel keeps the model that a person picked in the terminal app for the next message, and quietly ignores a chat Relay does not remember', async () => {
+test('pickedModel keeps the model that a person picked in the terminal app for the next message, and first remembers a chat that Relay does not know', async () => {
   const host = relayHost(), one = await host.connect('/one'), model = { providerID: 'p', id: 'm', variant: 'high' };
   assert.deepEqual(fits(RelayRpc.methods.pickedModel.input, { sessionID: 'ses-1', model }), [], 'what the terminal part sends fits the declared input');
-  assert.deepEqual([await one.pickedModel({ sessionID: 'ses-1', model }), host.left.size], [{}, 0]);
+  assert.deepEqual(await one.pickedModel({ sessionID: 'ses-1', model }), {});
+  assert.deepEqual(host.left.get('ses-1'), { agent: 'plan', model: relayDeep, from: null, at: 0, picked: model }, 'what the chat is on now is what the pick is told apart from');
   await one.setRelayChat({ sessionID: 'ses-1', on: true });
-  assert.deepEqual(host.left.get('ses-1'), { agent: 'plan', model: relayDeep, from: null, at: 0 }, 'the pill remembers what the chat is on, as /relay on does');
+  assert.deepEqual(host.left.get('ses-1'), { agent: 'plan', model: relayDeep, from: null, at: 0 }, 'the pill remembers what the chat is on, as /relay on does, and forgets an earlier pick');
   assert.deepEqual(await one.pickedModel({ sessionID: 'ses-1', model }), {});
   assert.deepEqual(host.left.get('ses-1')?.picked, model);
+  const own: Left = { agent: 'build', model: relayJudge, from: relayDeep, at: 5 }; host.whileReading(() => host.left.set('ses-2', own));
+  await one.pickedModel({ sessionID: 'ses-2', model });
+  assert.equal(host.left.get('ses-2'), own, 'a message placed while the chat was read left an entry of its own');
   await assert.rejects(one.pickedModel({ sessionID: ' ', model }), { type: 'rejected', message: 'Name the chat' });
 });
 

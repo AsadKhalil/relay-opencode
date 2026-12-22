@@ -224,8 +224,11 @@ test('a decider that took too long rests for half a minute; then one message tri
 
 test('only running out of time makes a decider rest: an error comes back at once, so the next message asks again', async () => {
   const rests: Rests = new Map(); let asked = 0;
-  for (const _ of [1, 2]) await decideWithBackup({ decisions: async () => { asked++; throw new Error('no credit'); } }, judge, null, chat, 10, rests);
+  const ask = () => decideWithBackup({ decisions: async () => { asked++; throw new Error('no credit'); } }, judge, null, chat, 10, rests);
+  await ask(); await ask();
   assert.deepEqual([asked, rests.size], [2, 0]);
+  rests.set('d/judge', Date.now() - 1); await ask(); await ask();
+  assert.deepEqual([asked, rests.size], [4, 0], 'an error on the one try after a rest ends the rest too');
 });
 
 test('while the decider rests the backup is asked at once, and a backup that took too long rests as well', async () => {

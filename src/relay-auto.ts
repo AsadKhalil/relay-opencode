@@ -3,7 +3,7 @@ import type { Session } from '@opencode/schema/session';
 import { LATE, within } from './decider.js';
 import type { AaModel } from './artificial-analysis.js';
 import { replyOf } from './chat-facts.js';
-import { handPick, placeMessage, recordPlaced, timingOf, turnOff, unplaced, uploadsOf, type RelayDeps } from './relay-command.js';
+import { handPick, placeMessage, putBack, recordPlaced, timingOf, turnOff, unplaced, uploadsOf, type RelayDeps } from './relay-command.js';
 import { chatSwitch, decisionsOf, modelName, saveReplies, waitingReplies } from './relay-store.js';
 import { buildRecords, saveRecords, type LogStore } from './usage-log.js';
 
@@ -25,7 +25,11 @@ export function relayAutoHook(deps: RelayDeps) {
       if (event.metadata?.relay !== undefined || !event.prompt?.text?.trim()) return;
       const sessionID = event.sessionID as Session.ID, prompt = event.prompt, messageID = typeof event.messageID === 'string' ? event.messageID : null;
       const window = event.metadata?.model !== undefined;   // a window names its model picker's choice with every message; the terminal app does not
-      if (await within(() => chatSwitch(deps.store, sessionID), flagMs) !== true) return;
+      if (await within(() => chatSwitch(deps.store, sessionID), flagMs) !== true) {
+        // One `/relay` message switches a chat too, and the message after it can bring the late box's model.
+        if (!window) await putBack(deps, sessionID, flagMs);
+        return;
+      }
       // shortcut: the hook holds a message for at most three read limits; work still running then goes on without it, so a host call that
       // answers very late could switch the chat during the reply. The hook also does not wait for a `/relay` of the same chat that is still running.
       await within(async () => {
