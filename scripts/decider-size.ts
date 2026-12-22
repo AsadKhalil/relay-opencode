@@ -23,6 +23,7 @@ import { buildDecisionRequest, LATE, TIMEOUT_MS, within, type DecisionsRequest }
 import { listProjectModels } from '../src/inventory.js';
 import { LINE_UNSURE_BELOW } from '../src/router.js';
 import type { Size } from '../src/ranking.js';
+import type { ModelChoice } from '../src/settings.js';
 import { modelRefusal } from './decider-examples.js';
 
 /** `task` is the chat's first message, for the cases of 25 Nov (scripts/decider-size-task-cases.json); the 23 Nov cases have none. */
@@ -71,14 +72,13 @@ function judged(item: SizeCase, result: unknown, ms: number, note: string | null
   };
 }
 
-async function main() {
-  const cases = JSON.parse(readFileSync(process.env.RELAY_SIZE_SET ?? new URL('./decider-size-cases.json', import.meta.url), 'utf8')) as SizeCase[];
-  if (process.env.RELAY_SIZE_FROM) { console.log(sizeReport(JSON.parse(readFileSync(process.env.RELAY_SIZE_FROM, 'utf8')) as SizeOutcome[], cases.length)); return; }
-  if (cases.length > MAX_REQUESTS) throw new Error(`more than ${MAX_REQUESTS} cases`);
-  const cli = process.env.RELAY_SMOKE_CLI ?? 'opencode', password = 'synthetic-local-size';
-  const [providerID, ...idParts] = (process.env.RELAY_SIZE_MODEL ?? 'opencode/jev-1.13-free').split('/'), id = idParts.join('/'), decider = { providerID, id, variant: null };
+type Asker = { ask: (request: DecisionsRequest) => Promise<unknown>; decider: ModelChoice; version: string };
+/** Starts an isolated OpenCode with no login and no plugin, gives `work` a way to ask the decision model `name`, and stops and deletes everything afterwards. A model with a price is refused unless `paid`. */
+export async function withIsolatedDecider(name: string, paid: boolean, work: (host: Asker) => Promise<void>): Promise<void> {
+  const cli = process.env.RELAY_SMOKE_CLI ?? 'opencode', password = 'synthetic-local-decider';
+  const [providerID, ...idParts] = name.split('/'), id = idParts.join('/'), decider = { providerID, id, variant: null };
   // A scratch root outside the home folder, so no path the host sees holds the user's name (AGENTS.md, 18 Nov 2026).
-  const root = await mkdtemp(join(process.platform === 'win32' ? parse(homedir()).root : tmpdir(), 'relay-size-')), folder = (name: string) => join(root, name);
+  const root = await mkdtemp(join(process.platform === 'win32' ? parse(homedir()).root : tmpdir(), 'relay-decider-')), folder = (name: string) => join(root, name);
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? '', ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}), ...(process.env.COMSPEC ? { COMSPEC: process.env.COMSPEC } : {}),
     XDG_CONFIG_HOME: folder('config'), XDG_DATA_HOME: folder('data'), XDG_CACHE_HOME: folder('cache'), XDG_STATE_HOME: folder('state'),
@@ -103,12 +103,27 @@ async function main() {
       try { listed = await deciders(); } catch { await sleep(300); }
     }
     if (!listed) throw new Error(`OpenCode did not answer within a minute: ${log.slice(-600)}`);
-    const refusal = modelRefusal(providerID, id, listed, process.env.RELAY_SIZE_PAID === '1');
+    const refusal = modelRefusal(providerID, id, listed, paid);
     if (refusal) throw new Error(refusal);
     const ask = async (request: DecisionsRequest) => {
       const result = await client.experimental.generate.decisions(request as never) as { answers?: unknown; data?: unknown };
       return result.answers === undefined && result.data !== undefined ? result.data : result;
     };
+    await work({ ask, decider, version });
+  } finally {
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, 'exit'), escalation = setTimeout(() => child?.kill('SIGKILL'), 5000);
+      child.kill('SIGTERM'); try { await exited; } finally { clearTimeout(escalation); }
+    }
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  const cases = JSON.parse(readFileSync(process.env.RELAY_SIZE_SET ?? new URL('./decider-size-cases.json', import.meta.url), 'utf8')) as SizeCase[];
+  if (process.env.RELAY_SIZE_FROM) { console.log(sizeReport(JSON.parse(readFileSync(process.env.RELAY_SIZE_FROM, 'utf8')) as SizeOutcome[], cases.length)); return; }
+  if (cases.length > MAX_REQUESTS) throw new Error(`more than ${MAX_REQUESTS} cases`);
+  await withIsolatedDecider(process.env.RELAY_SIZE_MODEL ?? 'opencode/jev-1.13-free', process.env.RELAY_SIZE_PAID === '1', async ({ ask, decider, version }) => {
     const outcomes: SizeOutcome[] = [];
     let silent = 0;
     for (const item of cases) {
@@ -125,16 +140,10 @@ async function main() {
       await sleep(300);
     }
     if (process.env.RELAY_SIZE_OUT) writeFileSync(process.env.RELAY_SIZE_OUT, JSON.stringify(outcomes, null, 1));
-    console.log(`Decider: ${providerID}/${id} on ${version}; ${outcomes.length} requests from an isolated OpenCode, scratch root outside the home folder, no login, no plugin.`);
+    console.log(`Decider: ${decider.providerID}/${decider.id} on ${version}; ${outcomes.length} requests from an isolated OpenCode, scratch root outside the home folder, no login, no plugin.`);
     console.log(sizeReport(outcomes, cases.length));
     console.log('LIMIT: made-up cases, one decision model, one run, only the Execute size question. No chat, switch or plugin was involved.');
-  } finally {
-    if (child?.pid && child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, 'exit'), escalation = setTimeout(() => child?.kill('SIGKILL'), 5000);
-      child.kill('SIGTERM'); try { await exited; } finally { clearTimeout(escalation); }
-    }
-    await rm(root, { recursive: true, force: true });
-  }
+  });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
