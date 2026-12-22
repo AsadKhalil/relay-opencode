@@ -65,21 +65,21 @@ const noModes = { plan: [], execute: [], review: [] };
 const picked = (name: string, value: unknown, confidence: number) => ({ type: 'choice', name, choice: value, probabilities: [], confidence });
 /** Two project folders on one host: plugin storage is shared, the chat models are p/m (effort high) and p/deep, and the only decision model is d/judge. */
 function relayHost(fetcher: typeof fetch = (async () => { throw new Error('no network in tests'); }) as typeof fetch) {
-  const data = new Map<string, unknown>(), requests: any[] = []; let lists = 0;
+  const data = new Map<string, unknown>(), requests: any[] = [], removed: unknown[] = []; let lists = 0;
   let reply: unknown = { answers: [picked('mode', 'review', 0.97)], cost: 0 };
   const storage = { async get(key: string) { return structuredClone(data.get(key)); }, async set(key: string, value: unknown) { data.set(key, structuredClone(value)); }, async remove(key: string) { data.delete(key); } };
   const listed = (providerID: string, id: string, variants: string[] = []) => ({ providerID, id, name: id, enabled: true, status: 'active', variants: variants.map(variant => ({ id: variant })), capabilities: { input: ['text'], output: ['text'], tools: true }, limit: { context: 1000, output: 10 }, cost: [{ input: 0.24, output: 0, cache: { read: 0, write: 0 } }], headers: { authorization: 'secret' } });
   const connect = async (directory: string) => {
     let handlers: any;
     await registerRpc({
-      location: { directory }, storage, session: {},
+      location: { directory }, storage, session: { async get() { return {}; }, instructions: { entry: { async remove(input: unknown) { removed.push(input); } } } },
       model: { async list(input: { types?: string[] }) { lists++; return { data: input.types?.includes('decision') ? [listed('d', 'judge')] : [listed('p', 'm', ['high']), listed('p', 'deep')] }; } },
       experimental: { generate: { async decisions(request: unknown) { requests.push(request); return reply; } } },
       rpc: { async register(_d: unknown, h: unknown) { handlers = asClient(h); return { async dispose() {} }; } },
     } as never, { fetcher });
     return handlers;
   };
-  return { storage, requests, connect, answer(next: unknown) { reply = next; }, lists: () => lists };
+  return { storage, requests, removed, connect, answer(next: unknown) { reply = next; }, lists: () => lists };
 }
 
 test('getRelay and saveRelay keep one set of settings for every project, and fit what they declare', async () => {
@@ -133,6 +133,7 @@ test("getRelayChat and setRelayChat read and turn one chat's switch, give that c
   assert.deepEqual([fits(RelayRpc.methods.getRelayChat.output, seen), fits(RelayRpc.methods.getRelayChat.output, off), fits(RelayRpc.methods.setRelayChat.output, set)], [[], [], []]);
   assert.deepEqual(await one.setRelayChat({ sessionID: 'ses-1', on: false }), { on: false });
   assert.equal((await one.getRelayChat({ sessionID: 'ses-1' })).on, false);
+  assert.deepEqual(host.removed, [{ sessionID: 'ses-1', key: 'relay-review-rules' }], 'the pill takes the review rules out of the chat, as /relay off does');
   await assert.rejects(one.setRelayChat({ sessionID: '  ', on: true }), { type: 'rejected', message: /chat/i });
   await one.saveRelay({ revision: 0, modes: noModes, decider: relayJudge });
   assert.equal((await one.getRelayChat({ sessionID: 'ses-1' })).decider, true, 'the pill learns that a decider is chosen, so it can stop warning');

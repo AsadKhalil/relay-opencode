@@ -121,6 +121,28 @@ test('/relay on and /relay off turn the switch for this chat, in any case and wi
   assert.deepEqual([prompts(h).length, await switchedOn(h)], [1, false], 'anything more than on or off is a message');
 });
 
+// 22 Dec 2026: /relay off left the chat on the read-only plan agent, the reviewer's model and the review rules, and said nothing.
+test('/relay off takes the review rules out of the chat too, and says which model and agent the chat stays on', async () => {
+  const off = { ...typed, text: 'off', files: [] };
+  const review = fakeRelay({ decision: { choice: 'review', confidence: 0.9 } }); await run(review); await run(review, off);
+  assert.deepEqual(review.calls.filter(call => call.name === 'remove').map(call => call.input), [{ sessionID: 'ses-1', key: 'relay-review-rules' }]);
+  assert.deepEqual(review.notices, [['ses-1', 'Relay is off in this chat. It stays on p/review and the plan agent, which cannot change files (shift+tab changes the agent).']]);
+  const build = fakeRelay(); await run(build); await run(build, off);
+  assert.deepEqual(build.notices, [['ses-1', 'Relay is off in this chat. It stays on p/exec#high and the build agent.']]);
+});
+
+test('/relay off works when the rules cannot be removed or the chat cannot be read, and fails only when the switch cannot be saved', async () => {
+  const off = { ...typed, text: 'off', files: [] }, never = () => new Promise(() => undefined);
+  const broken = fakeRelay({ fail: { remove: new Error('no entry'), get: new Error('no such chat') } }); broken.data.set('relay/on/ses-1', true); await run(broken, off);
+  const stuck = fakeRelay({ readMs: 20 }); stuck.data.set('relay/on/ses-1', true);
+  stuck.deps.session = { ...stuck.deps.session, get: never, instructions: { entry: { remove: never } } } as never;
+  assert.equal(await settles(run(stuck, off), 300), true);
+  for (const f of [broken, stuck]) assert.deepEqual([await switchedOn(f), f.notices], [false, [['ses-1', 'Relay is off in this chat.']]]);
+  const unsaved = fakeRelay({ fail: { storageSet: new Error('disk full') } });
+  await assert.rejects(run(unsaved, off), /disk full/);
+  assert.deepEqual(unsaved.notices, [], 'nothing says that Relay is off when it is not');
+});
+
 test('/relay on says that Relay is on, and a /relay message that Relay did not place says why', async () => {
   const on = fakeRelay(); await run(on, { ...typed, text: 'on', files: [] });
   assert.deepEqual(on.notices, [['ses-1', 'Relay is on in this chat: it picks the model for every message. /relay off turns it off.']]);

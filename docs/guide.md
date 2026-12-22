@@ -156,7 +156,7 @@ The screenshots show the panel with sample settings and sample rows, from the pr
 |---|---|
 | `/relay <message>` | Relay picks the mode and the model for this one message, switches the chat, and sends it. |
 | `/relay on` | Every message you send in this chat goes through Relay, without typing `/relay`. |
-| `/relay off` | This chat goes back to normal. |
+| `/relay off` | This chat goes back to normal. It keeps the model and agent it is on, and Relay takes its review rules out of it. |
 | `/relay-stats` | In the terminal app: shows the totals of the messages Relay placed (since 19 Nov) in a dialog. |
 
 - In Desktop, the **Relay pill** above the chat box shows whether Relay is on for that chat. Click it to turn Relay on or off there, and to see the last choice. With no decider chosen it reads **Relay on · no decider**, and its menu opens the Relay panel. When the decider did not answer the chat's last message (it failed, ran late, or its account has no credit left), it reads **Relay on · decider failed**, the chat stays as it was, and the menu shows the reason and opens the panel; the next answer clears it. When the backup decider placed the last message, it reads **Relay on · backup decider** in the same warning colour, so you can fix the decider.
@@ -165,7 +165,7 @@ The screenshots show the panel with sample settings and sample rows, from the pr
 - When the decision model is not sure (under 60%), `/relay` uses Plan. With `/relay on`, the chat stays as it is.
 - In a long chat, a move to a cheaper model of the same mode is made only when it pays, and a model the chat no longer fits is not used. See [When Relay saves money](saving-money.md).
 - When a model starts a helper (an OpenCode subagent) to check work, Relay gives that helper your Review model, even if the model that starts it asked for another one, and rules that make a review end: a verdict every time, and at most three checks.
-- In the terminal app, `/relay`, `/relay on` and `/relay off` work the same way. There is no pill there. Instead, a short notice at the top right says that Relay is on after `/relay on`, and says why whenever Relay did not place a message (since 22 Dec), for example because the chat was still answering.
+- In the terminal app, `/relay`, `/relay on` and `/relay off` work the same way. There is no pill there. Instead, a short notice at the top right says that Relay is on after `/relay on`, says after `/relay off` which model and agent the chat stays on, and says why whenever Relay did not place a message (since 22 Dec), for example because the chat was still answering.
 
 ## If Open Relay is missing
 

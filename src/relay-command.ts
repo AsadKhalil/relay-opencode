@@ -160,6 +160,24 @@ export async function recordPlaced(deps: Pick<RelayDeps, 'store' | 'notify'>, se
   try { await recordDecision(deps.store, { at: new Date().toISOString(), sessionID, kind: 'chat', ...outcome, note: notes.length ? notes.join('; ') : null, messageID }); } catch { /* not recorded */ }
 }
 
+const saveSwitch = async (store: RelayStore, sessionID: string, on: boolean, readMs: number): Promise<void> => {
+  if (await within(() => setChatSwitch(store, sessionID, on), readMs) === LATE) throw new Error(`Relay: the switch could not be saved within ${readMs / 1000} seconds.`);
+};
+/**
+ * Turns Relay off in a chat, for `/relay off` and the pill alike: the switch goes, and so do the review rules, which would otherwise stay with
+ * the chat. The chat keeps its model and agent, and the answer says which. It fails only when the switch cannot be saved.
+ */
+export async function turnOff(deps: Pick<RelayDeps, 'store'> & { session: Pick<RelayDeps['session'], 'get' | 'instructions'> }, sessionID: Session.ID, readMs: number): Promise<string> {
+  await saveSwitch(deps.store, sessionID, false, readMs);
+  const [chat] = await Promise.all([
+    within(() => deps.session.get({ sessionID }), readMs).catch(() => LATE),
+    within(() => deps.session.instructions.entry.remove({ sessionID, key: REVIEW_RULES_KEY }), readMs).catch(() => LATE),
+  ]);
+  if (typeof chat === 'symbol' || !chat.model) return 'Relay is off in this chat.';
+  const model = modelName({ ...chat.model, variant: hostVariant(chat.model.variant) });
+  return `Relay is off in this chat. It stays on ${model} and the ${chat.agent ?? 'default'} agent${chat.agent === 'plan' ? ', which cannot change files (shift+tab changes the agent)' : ''}.`;
+}
+
 export function relayCommand(deps: RelayDeps) {
   const timing = timingOf(deps), { readMs } = timing;
   const turns = new Map<string, Promise<void>>();
@@ -186,8 +204,9 @@ export function relayCommand(deps: RelayDeps) {
       const turn = (turns.get(input.sessionID) ?? Promise.resolve()).then(async () => {
         if (toggle === null) return relay(input);
         // `/relay on` or `/relay off`: the switch for this chat. Nothing is sent, and nothing is decided.
-        if (await within(() => setChatSwitch(deps.store, input.sessionID, toggle), readMs) === LATE) throw new Error(`Relay: the switch could not be saved within ${readMs / 1000} seconds.`);
-        if (toggle) deps.notify(input.sessionID, 'Relay is on in this chat: it picks the model for every message. /relay off turns it off.');
+        if (!toggle) return deps.notify(input.sessionID, await turnOff(deps, input.sessionID, readMs));
+        await saveSwitch(deps.store, input.sessionID, true, readMs);
+        deps.notify(input.sessionID, 'Relay is on in this chat: it picks the model for every message. /relay off turns it off.');
       });
       const settled = turn.then(() => undefined, () => undefined);
       turns.set(input.sessionID, settled);
