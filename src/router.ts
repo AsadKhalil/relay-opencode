@@ -105,13 +105,15 @@ export function pickModel(usable: readonly ModeChoice[], line: LineAnswer | unde
   return { model: plain(usable[0]), fit: null, note: `${reason}, so the first model is picked` };
 }
 
+/** `own` says which end of its ranking Relay chose by itself; it is left out when a line, or the order of the list, chose the model. */
+export type Chosen = { model: ModelChoice; fit: number | null; note: string | null; own?: 'strongest' | 'cheapest' };
 /**
  * One model out of a mode's usable ones. With no line in the mode's list and two or more usable models, Relay chooses by itself
  * (src/ranking.ts): big work goes to the highest index, small work to the cheapest, and an unsure size to the highest index, since unclear
  * work counts as big (the owner, 25 Nov). The first model is used when Relay can't rank the list or the decider gives no size (19 Nov). Otherwise the decider's line decides, as `pickModel` says.
  * `standings` undefined keeps that older rule for every mode; null means the stored copies could not be read in time.
  */
-export function choose(mode: Mode, list: readonly ModeChoice[], usable: readonly ModeChoice[], answer: Extract<DeciderAnswer, { kind: 'answer' }>, standings: Standings | null | undefined, writer: ModelChoice | null): { model: ModelChoice; fit: number | null; note: string | null } {
+export function choose(mode: Mode, list: readonly ModeChoice[], usable: readonly ModeChoice[], answer: Extract<DeciderAnswer, { kind: 'answer' }>, standings: Standings | null | undefined, writer: ModelChoice | null): Chosen {
   const lined = () => pickModel(usable, answer.lines[mode]);
   const first = (reason: string) => ({ model: plain(usable[0]), fit: null, note: `${reason}, so the first model is picked` });
   if (standings === undefined) return lined();
@@ -122,10 +124,10 @@ export function choose(mode: Mode, list: readonly ModeChoice[], usable: readonly
   if (same(ranked.strongest, ranked.cheapest)) return { model: ranked.strongest, fit: null, note: null };
   const size = answer.sizes?.[mode];
   if (size && size.confidence >= LINE_UNSURE_BELOW) {
-    return size.size === 'big' ? { model: ranked.strongest, fit: size.confidence, note: 'big work, so the highest index' } : { model: ranked.cheapest, fit: size.confidence, note: 'small work, so the cheapest' };
+    return size.size === 'big' ? { model: ranked.strongest, fit: size.confidence, note: 'big work, so the highest index', own: 'strongest' } : { model: ranked.cheapest, fit: size.confidence, note: 'small work, so the cheapest', own: 'cheapest' };
   }
   if (!size) return first('no size answer');
-  return { model: ranked.strongest, fit: null, note: 'not sure how big the work is, so the highest index' };
+  return { model: ranked.strongest, fit: null, note: 'not sure how big the work is, so the highest index', own: 'strongest' };
 }
 
 /** The modes whose size the decider is asked: those Relay ranks by itself, where the strongest is not also the cheapest. */
@@ -193,12 +195,23 @@ function effortStays(mode: Mode, pick: ModelChoice, current: ModelChoice, models
   return { stay: true, note: `lowering the effort to ${pick.variant} would cost ${aboutUsd(extra)} to read this chat again and save ${aboutUsd(saving > 0n ? saving : 0n)} over ${requests} requests, ${keeps}` };
 }
 
-/** Whether the chat's model stays for this message although the line chose `pick`, with the note for the record. Only a move between two models of this mode's list is weighed. */
-function stayOrGo(mode: Mode, pick: ModelChoice, current: ModelChoice | null, usable: readonly ModeChoice[], models: readonly RoutableModel[], attachment: Attachment): { stay: boolean; note: string | null } {
-  const go = (note: string | null = null) => ({ stay: false, note }), { chat } = attachment;
+/**
+ * Whether a move goes to the stronger model, where Relay knows: its own choice for big or unclear work, or a model with a higher index than the
+ * chat's. The price of a request can't tell: in a long chat the stronger model can be the cheaper one a request, when its cached read costs less.
+ */
+function isStepUp(chosen: Chosen, current: ModelChoice | null, standings: Standings | null | undefined): boolean {
+  if (chosen.own) return chosen.own === 'strongest';
+  const indexOf = (choice: ModelChoice | null) => (choice && standings?.get(modelName(choice))?.index) ?? null, to = indexOf(chosen.model), from = indexOf(current);
+  return to !== null && from !== null && to > from;
+}
+
+/** Whether the chat's model stays for this message although `chosen` is another one, with the note for the record. Only a move between two models of this mode's list is weighed, and a step up is always made. */
+function stayOrGo(mode: Mode, chosen: Chosen, current: ModelChoice | null, usable: readonly ModeChoice[], models: readonly RoutableModel[], attachment: Attachment, standings: Standings | null | undefined): { stay: boolean; note: string | null } {
+  const go = (note: string | null = null) => ({ stay: false, note }), { chat } = attachment, pick = chosen.model;
   const is = (model: { providerID: string; id: string }, choice: ModelChoice) => model.providerID === choice.providerID && model.id === choice.id;
   if (chat === undefined || current === null || !usable.some(choice => same(choice, current))) return go();
   if (is(pick, current)) return chat === null ? go() : effortStays(mode, pick, current, models, chat, attachment.past);
+  if (isStepUp(chosen, current, standings)) return go();
   if (chat === null) return go("the chat's size could not be read, so no cost check");
   // Nothing to lose: a new chat, one that was just compacted, a last answer from another model, or a cache that has run out.
   const listed = (choice: ModelChoice) => models.find(model => is(model, choice)), last = chat.answered[0];
@@ -208,8 +221,10 @@ function stayOrGo(mode: Mode, pick: ModelChoice, current: ModelChoice | null, us
   if (!from || !to) return go('no price listed, so no cost check');
   // Tokens times a price for a million tokens, so every amount here is a million times too big until it is shown.
   const request = (price: Price) => BigInt(size) * price.read + NEW_IN * price.write + NEW_OUT * price.output, less = request(from) - request(to);
-  if (less <= 0n) return go();   // a step up: the line asked for the stronger model
-  const name = modelName(pick), requests = requestsFor(mode, name, attachment.past);
+  const name = modelName(pick);
+  // Dearer a request: a step up that the line asked for, but no reason to leave the stronger model for the cheapest.
+  if (less <= 0n) return chosen.own === 'cheapest' ? { stay: true, note: `in a chat this long ${name} costs no less a request, so the chat's model stays` } : go();
+  const requests = requestsFor(mode, name, attachment.past);
   // What the pick must read again: the whole chat, or only what was added since it last answered here, while its cache lives.
   const held = chat.answered.find(item => is(item, pick) && item.agoMs <= lifeOf(listed(pick)))?.tokens ?? 0;
   const saving = BigInt(requests) * less, extra = BigInt(Math.max(0, size - Math.round(held))) * (to.write - to.read);
@@ -228,7 +243,7 @@ export function route(answer: DeciderAnswer, settings: Pick<RelaySettings, 'mode
   const mode: Mode = doubtful ? 'plan' : answer.mode, notes = doubtful ? ['not sure, so Plan'] : [];
   const { usable, note } = candidates(mode, settings.modes[mode], models, attachment, current);
   if (note !== null) return { switch: false, mode, note: [...notes, note].join('; ') };
-  const chosen = choose(mode, settings.modes[mode], usable, answer, standings, current), weighed = stayOrGo(mode, chosen.model, current, usable, models, attachment);
+  const chosen = choose(mode, settings.modes[mode], usable, answer, standings, current), weighed = stayOrGo(mode, chosen, current, usable, models, attachment, standings);
   for (const said of [chosen.note, weighed.note]) if (said !== null) notes.push(said);
   // Whichever model is used, the mode still sets the agent and the review rules.
   const kept = weighed.stay && current !== null;

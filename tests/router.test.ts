@@ -284,6 +284,33 @@ test('the first model is the first usable one', () => {
   assert.deepEqual(route(sizedAs('big'), gone, models, nothing, null, 'plan', new Map([['p/plan', standing(30, '1', '1')]])), { switch: true, mode: 'plan', agent: 'plan', model: pick('plan'), fit: null, note: 'no index for deep, so the first model is picked' });
 });
 
+// A long chat on the weaker model, whose cached read is the dearer one: each request on the stronger model costs less there, so by price alone
+// the move up looks like a step down (seen on 22 Dec 2026: "implement the new billing flow across every service" stayed on Kimi).
+const readers = [...priced, wide('kimi', price('2', '10', '0.2', '0'))];
+const byIndex = new Map([['p/kimi', standing(43, '2', '10')], ['p/sonnet', standing(52, '2', '10')]]);
+/** Execute holds kimi, then sonnet; the chat is on `from`, which answered a minute ago. */
+const longChat = (from: string, tokens: number, answer: object, lines: readonly [string, string] = ['', ''], standings: typeof byIndex | undefined = byIndex) =>
+  went(route({ ...sure('execute'), ...answer } as never, { modes: { ...settings.modes, execute: [entry('kimi', lines[0]), entry('sonnet', lines[1])] } }, readers as never, { needsImage: false, tokens: 0, chat: { tokens, answered: [{ providerID: 'p', id: from, tokens, agoMs: 60_000 }] } }, pick(from), 'plan', standings));
+const work = (size: string, confidence = 0.9) => ({ sizes: { execute: { size, confidence } } });
+
+test('big or unclear work moves up to the strongest model whatever reading the chat again costs', () => {
+  assert.deepEqual(longChat('kimi', 60_000, work('big')), ['sonnet', 'big work, so the highest index']);
+  assert.deepEqual(longChat('kimi', 60_000, work('big', 0.4)), ['sonnet', 'not sure how big the work is, so the highest index']);
+});
+
+test("a line that names the model with the higher index is a step up, so it is followed; with no index the price of a request still tells", () => {
+  const line = { lines: { execute: { index: 1, confidence: 0.8 } } }, lines = ['small, clear changes', 'big features'] as const;
+  assert.deepEqual(longChat('kimi', 60_000, line, lines), ['sonnet', null]);
+  assert.deepEqual(longChat('kimi', 60_000, line, lines, new Map()), ['kimi', "moving this chat to p/sonnet would cost about $0.14 to read it again and save about $0.03 over 6 requests, so the chat's model stays"]);
+});
+
+test('small work does not move to the cheapest model when, in a chat this long, that model costs no less a request', () => {
+  assert.deepEqual(longChat('sonnet', 60_000, work('small')), ['sonnet', "small work, so the cheapest; in a chat this long p/kimi costs no less a request, so the chat's model stays"]);
+  assert.deepEqual(longChat('sonnet', 1000, work('small')), ['kimi', 'small work, so the cheapest'], 'in a short chat it does, and the move pays');
+  const line = { lines: { execute: { index: 0, confidence: 0.8 } } };
+  assert.deepEqual(longChat('sonnet', 60_000, line, ['frontend work', 'the usual work']), ['kimi', null], "the person's own line is still followed");
+});
+
 test('sizesFor asks only where Relay can rank and the strongest is not the cheapest', () => {
   const dominant = new Map([['p/plan', standing(30, '2', '10')], ['p/deep', standing(60, '0.15', '0.5')]]);
   assert.deepEqual(sizesFor(twoPlan, models, nothing, null, ranks), ['plan']);
