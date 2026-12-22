@@ -56,6 +56,10 @@ Details are in the [compatibility findings](compatibility.md) and the [change lo
 - The cost check weighs only a move between two models of the same mode. When the chat's model is not one of the new mode's models, for example Plan on one model and Execute on another, the chat moves as before.
 - What a reply took is read when the chat goes idle. A reply that was stopped, or a message that was taken back, shows nothing.
 - With `/relay on`, a chat that is busy answering is not switched; the new message goes to the model already in use. `/relay` waits up to two minutes for a busy chat.
+- **A model you pick yourself** turns Relay off in that chat only in the terminal app. In Desktop, Relay replaces it on your next message, as before; that needs a check in Desktop first.
+  - The terminal app's pick is not noticed when you send within a fifth of a second of it, when you made it within two seconds of Relay's own switch or a second of opening the chat, when you also changed the agent (shift+tab), or before the chat's first message after OpenCode was restarted. Relay then places that message as usual. Pick again, or type `/relay off`.
+  - On OpenCode 2.3.0 the message box keeps showing a model picked together with an agent change, although Relay goes on replacing it until you pick again. 2.5.1 shows Relay's choice.
+- With `/relay on`, a custom command that names its own model is placed like any message, so Relay's choice replaces the command's model.
 - A file's size is guessed at four bytes per token, so a file close to a model's limit can still be too big for it.
 - In Desktop, a picture pasted into a `/relay` message is lost before Relay sees it: OpenCode gives a command only the text and @-mentioned files. @-mention the picture instead, or paste it into a plain message with Relay on.
 - Desktop sends its own agent with every message, and a plugin cannot change it. So the message after a one-off `/relay` to Plan or Review runs on Build, with the model Relay picked. With `/relay on`, every message is placed again.

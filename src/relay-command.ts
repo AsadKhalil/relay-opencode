@@ -15,6 +15,26 @@ import type { ModelChoice } from './settings.js';
 // `/relay <message>` in a normal chat: ask the decider which mode, and which of that mode's models, fit the message; put the chat on that agent and model; send the message.
 // The message is sent once and unchanged whatever goes wrong before the send, and the note in the record says what happened.
 
+/** What Relay left a chat on. Kept in memory only, so after a reload a hand pick counts again from the chat's next message on. */
+// shortcut: an entry stays until the next reload, a few hundred bytes for each chat that Relay placed.
+export type Left = {
+  agent: string | null; model: ModelChoice | null;
+  /** The model before Relay's last switch in the chat, and when that switch was. */
+  from: ModelChoice | null; at: number;
+  /** A model that a person picked in the terminal app's message box since the chat's last message. */
+  picked?: ModelChoice;
+};
+/** How long the terminal app's message box may go on sending the model from before a switch. In 10 timed tries it had caught up after 0.8 seconds (22 Dec 2026, 2.3.0 and 2.5.1). */
+export const CATCH_UP_MS = 2000;
+const sameChoice = (a: ModelChoice | null, b: ModelChoice | null) => a !== null && b !== null && modelName(a) === modelName(b);
+/** Whether `model` is the one from before Relay's last switch, so soon after it that the message box may only be late. */
+const lateBox = (left: Left, model: ModelChoice | null) => Date.now() - left.at < CATCH_UP_MS && sameChoice(model, left.from);
+/** The terminal part saw a person change the model or its effort in the message box (src/tui.ts). It counts for the chat's next message; a chat that Relay does not remember has nothing to compare it with. */
+export function notePick(left: Map<string, Left>, sessionID: string, model: ModelChoice): void {
+  const entry = left.get(sessionID);
+  if (entry && !lateBox(entry, model)) entry.picked = model;
+}
+
 export type RelayDeps = {
   session: Pick<Plugin.Context['session'], 'get' | 'wait' | 'switchAgent' | 'switchModel' | 'prompt' | 'instructions' | 'context'>;
   store: RelayStore;
@@ -25,6 +45,8 @@ export type RelayDeps = {
   fileSize: (uri: string) => Promise<number | null>;
   /** Tells the person something about a chat, in the terminal app. It never throws, and nothing waits for it. */
   notify: (sessionID: string, message: string) => void;
+  /** What Relay left each chat on: one table for the command, the hook and the panel's calls. */
+  left: Map<string, Left>;
   /** How long a busy chat is waited for before the message goes out unchanged. Default: two minutes. */
   waitMs?: number;
   /** How long reading one file's size may take. Default: one second. */
@@ -65,17 +87,39 @@ export async function fileSize(uri: string): Promise<number | null> {
   return path === null ? null : (await stat(path)).size;
 }
 
+type ChatNow = Awaited<ReturnType<RelayDeps['session']['get']>>;
+const modelOf = (chat: Pick<ChatNow, 'model'>): ModelChoice | null => chat.model ? { providerID: chat.model.providerID, id: chat.model.id, variant: hostVariant(chat.model.variant) } : null;
+/** The chat as it is now, or null when that cannot be read in time. */
+async function chatNow(deps: { session: Pick<RelayDeps['session'], 'get'> }, sessionID: Session.ID, ms: number): Promise<ChatNow | null> {
+  const chat = await within(() => deps.session.get({ sessionID }), ms).catch(() => LATE);
+  return typeof chat === 'symbol' ? null : chat;
+}
+/**
+ * The model that a person picked by hand, when this message comes with it: the terminal part said so, the chat is on it, and it is not Relay's
+ * own. Not when the agent changed too, because shift+tab changes the model as well and nobody picked that one. Null when nothing was picked.
+ */
+export async function handPick(deps: Pick<RelayDeps, 'left' | 'session'>, sessionID: Session.ID, ms: number): Promise<ModelChoice | null> {
+  const left = deps.left.get(sessionID), picked = left?.picked;
+  if (!left || !picked || sameChoice(picked, left.model)) return null;
+  const chat = await chatNow(deps, sessionID, ms);
+  return chat !== null && (chat.agent ?? null) === left.agent && sameChoice(picked, modelOf(chat)) ? picked : null;
+}
+
 export type Timing = { readonly waitMs: number; readonly sizeMs: number; readonly readMs: number };
 export type Placed = { outcome: Pick<Decision, 'mode' | 'confidence' | 'fit' | 'model' | 'ms' | 'costUsd' | 'from' | 'start'>; notes: string[] };
 export const timingOf = (deps: Pick<RelayDeps, 'waitMs' | 'sizeMs' | 'readMs'>): Timing => ({ waitMs: deps.waitMs ?? 120_000, sizeMs: deps.sizeMs ?? 1000, readMs: deps.readMs ?? 5000 });
 
+/** The outcome of a message that Relay did not place. */
+export const unplaced: Placed['outcome'] = { mode: null, confidence: null, fit: null, model: null, ms: 0, costUsd: null, from: null, start: null };
+
 /**
  * Decides which mode and model fit one message and puts the chat on them. It never throws: what goes wrong becomes a note, and the chat
- * stays as it is from there on. `unsure` is what an answer under 0.6 means; `timing.waitMs` is how long a busy chat is waited for.
+ * stays as it is from there on. `unsure` is what an answer under 0.6 means; `timing.waitMs` is how long a busy chat is waited for; `window` says
+ * that the message came from a window, which sends its own model picker's choice, and not from the terminal app.
  */
-export async function placeMessage(deps: RelayDeps, timing: Timing, input: { readonly sessionID: Session.ID; readonly prompt: PromptInput.Prompt; readonly unsure: 'plan' | 'stay'; readonly uploads?: readonly Upload[] }): Promise<Placed> {
+export async function placeMessage(deps: RelayDeps, timing: Timing, input: { readonly sessionID: Session.ID; readonly prompt: PromptInput.Prompt; readonly unsure: 'plan' | 'stay'; readonly uploads?: readonly Upload[]; readonly window?: boolean }): Promise<Placed> {
   const { sessionID, prompt } = input, { waitMs, sizeMs, readMs } = timing;
-  const outcome: Placed['outcome'] = { mode: null, confidence: null, fit: null, model: null, ms: 0, costUsd: null, from: null, start: null };
+  const outcome: Placed['outcome'] = { ...unplaced };
   const notes: string[] = [];
   const attempt = async (what: string, work: () => Promise<unknown>): Promise<boolean> => {
     try { await work(); return true; } catch (error) { notes.push(`${what}: ${brief(error)}`); return false; }
@@ -95,7 +139,20 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
   const spare = async <T>(work: () => Promise<T>): Promise<T | null> => {
     try { const value = await within(work, Math.min(readMs / 2, 1000)); return value === LATE ? null : value; } catch { return null; }
   };
+  const switchTo = (what: string, { providerID, id, variant }: ModelChoice) => attempt(what, () => deps.session.switchModel({ sessionID, model: { providerID, id, ...(variant === null ? {} : { variant }) } }));
+  /**
+   * The terminal app sends its message box's model along with every message. A box that has not caught up with Relay's last switch takes the
+   * chat back to the model before it, and a running reply goes on with that one. So Relay's model goes back at once, before anything slow, and
+   * also while the chat is working: the one time Relay switches a working chat (the owner, 22 Dec 2026).
+   */
+  const putBack = async (): Promise<void> => {
+    const left = deps.left.get(sessionID);
+    if (input.window || !left?.model || !lateBox(left, left.from)) return;
+    const chat = await chatNow(deps, sessionID, readMs);
+    if (chat !== null && sameChoice(modelOf(chat), left.from) && await switchTo("Relay's model not put back", left.model)) left.at = Date.now();
+  };
   const place = async (): Promise<void> => {
+    await putBack();
     const read = await within(() => Promise.all([
       reading('the settings', () => getRelaySettings(deps.store)), reading('the chat', () => deps.session.get({ sessionID })), reading('the model list', deps.chatModels),
       spare(() => deps.session.context({ sessionID })), spare(() => recentDecisions(deps.store)), spare(() => readStored(deps.store)),
@@ -112,7 +169,10 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
     ]);
     // shortcut: four bytes to a token. Dense text takes more, so a file close to a model's size can still be too big for it.
     const attachment = { needsImage: pictures > 0, tokens: Math.ceil(facts.reduce((sum, file) => sum + (file.bytes ?? 0), 0) / 4), chat: messages === null ? null : chatFacts(messages, Date.now()), past: past ?? [] };
-    const current = chat.model ? { providerID: chat.model.providerID, id: chat.model.id, variant: hostVariant(chat.model.variant) } : null;
+    const current = modelOf(chat), before = deps.left.get(sessionID);
+    // A new entry, so an earlier pick ends here; one made while this message is being placed lands in it and counts for the next message.
+    const left: Left = { agent: chat.agent ?? null, model: current, from: before?.from ?? null, at: before?.at ?? 0 };
+    deps.left.set(sessionID, left);
     Object.assign(outcome, { from: current && modelName(current), start: start?.value ?? null });
     // The end of the last reply lets the decider place a short follow-up ("Implement it.") by the plan or review before it; the home folder is hidden.
     const reply = messages === null ? null : lastReply(messages, homedir());
@@ -135,8 +195,9 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
       const busy = await idle();
       if (busy !== null) { notes.push(busy); return; }
     }
-    if (agentChanges) await attempt('agent not switched', () => deps.session.switchAgent({ sessionID, agent: result.agent }));
-    const on = !modelChanges || await attempt('model not switched', () => deps.session.switchModel({ sessionID, model: { providerID, id, ...(variant === null ? {} : { variant }) } }));
+    if (agentChanges && await attempt('agent not switched', () => deps.session.switchAgent({ sessionID, agent: result.agent }))) left.agent = result.agent;
+    const on = !modelChanges || await switchTo('model not switched', result.model);
+    if (on && modelChanges) Object.assign(left, { model: { providerID, id, variant }, from: current, at: Date.now() });
     if (on) Object.assign(outcome, { model: modelName(result.model), fit: result.fit });
     // The chat's first real move keeps where it started. The message does not wait for the write, and a failed one is not reported.
     if (on && modelChanges && start !== null && start.value === null && outcome.from !== null) {
@@ -155,27 +216,34 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
  * The record, for the panel; losing it must not fail a message that was sent. `messageID` is the message's id in the chat, when the host gave
  * one. A message that Relay did not place also gives a notice, since the terminal app has no pill to show it.
  */
-export async function recordPlaced(deps: Pick<RelayDeps, 'store' | 'notify'>, sessionID: string, { outcome, notes }: Placed, messageID: string | null = null): Promise<void> {
-  if (outcome.model === null) deps.notify(sessionID, `Relay did not place this message: ${notes.join('; ')}.`);
+export async function recordPlaced(deps: Pick<RelayDeps, 'store' | 'notify'>, sessionID: string, { outcome, notes }: Placed, messageID: string | null = null, notice = outcome.model === null ? `Relay did not place this message: ${notes.join('; ')}.` : null): Promise<void> {
+  if (notice !== null) deps.notify(sessionID, notice);
   try { await recordDecision(deps.store, { at: new Date().toISOString(), sessionID, kind: 'chat', ...outcome, note: notes.length ? notes.join('; ') : null, messageID }); } catch { /* not recorded */ }
 }
 
 const saveSwitch = async (store: RelayStore, sessionID: string, on: boolean, readMs: number): Promise<void> => {
   if (await within(() => setChatSwitch(store, sessionID, on), readMs) === LATE) throw new Error(`Relay: the switch could not be saved within ${readMs / 1000} seconds.`);
 };
+/** Turns Relay on in a chat, for `/relay on` and the pill alike. What the chat is on now is remembered, so a pick made before its next message counts, and an earlier one is forgotten. */
+export async function turnOn(deps: Pick<RelayDeps, 'store' | 'left'> & { session: Pick<RelayDeps['session'], 'get'> }, sessionID: Session.ID, readMs: number): Promise<void> {
+  await saveSwitch(deps.store, sessionID, true, readMs);
+  const chat = await chatNow(deps, sessionID, readMs);
+  if (chat === null) deps.left.delete(sessionID);
+  else deps.left.set(sessionID, { agent: chat.agent ?? null, model: modelOf(chat), from: null, at: 0 });
+}
 /**
- * Turns Relay off in a chat, for `/relay off` and the pill alike: the switch goes, and so do the review rules, which would otherwise stay with
+ * Turns Relay off in a chat, for `/relay off`, the pill and a hand pick alike: the switch goes, and so do the review rules, which would otherwise stay with
  * the chat. The chat keeps its model and agent, and the answer says which. It fails only when the switch cannot be saved.
  */
 export async function turnOff(deps: Pick<RelayDeps, 'store'> & { session: Pick<RelayDeps['session'], 'get' | 'instructions'> }, sessionID: Session.ID, readMs: number): Promise<string> {
   await saveSwitch(deps.store, sessionID, false, readMs);
   const [chat] = await Promise.all([
-    within(() => deps.session.get({ sessionID }), readMs).catch(() => LATE),
+    chatNow(deps, sessionID, readMs),
     within(() => deps.session.instructions.entry.remove({ sessionID, key: REVIEW_RULES_KEY }), readMs).catch(() => LATE),
   ]);
-  if (typeof chat === 'symbol' || !chat.model) return 'Relay is off in this chat.';
-  const model = modelName({ ...chat.model, variant: hostVariant(chat.model.variant) });
-  return `Relay is off in this chat. It stays on ${model} and the ${chat.agent ?? 'default'} agent${chat.agent === 'plan' ? ', which cannot change files (shift+tab changes the agent)' : ''}.`;
+  const model = chat && modelOf(chat);
+  if (!chat || !model) return 'Relay is off in this chat.';
+  return `Relay is off in this chat. It stays on ${modelName(model)} and the ${chat.agent ?? 'default'} agent${chat.agent === 'plan' ? ', which cannot change files (shift+tab changes the agent)' : ''}.`;
 }
 
 export function relayCommand(deps: RelayDeps) {
@@ -205,7 +273,7 @@ export function relayCommand(deps: RelayDeps) {
         if (toggle === null) return relay(input);
         // `/relay on` or `/relay off`: the switch for this chat. Nothing is sent, and nothing is decided.
         if (!toggle) return deps.notify(input.sessionID, await turnOff(deps, input.sessionID, readMs));
-        await saveSwitch(deps.store, input.sessionID, true, readMs);
+        await turnOn(deps, input.sessionID, readMs);
         deps.notify(input.sessionID, 'Relay is on in this chat: it picks the model for every message. /relay off turns it off.');
       });
       const settled = turn.then(() => undefined, () => undefined);

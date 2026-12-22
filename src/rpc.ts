@@ -3,7 +3,7 @@ export { RelayRpc } from './contract.js';
 import type { Plugin } from '@opencode/plugin';
 import type { Session } from '@opencode/schema/session';
 import { listProjectModels } from './inventory.js';
-import { getRelaySettings, saveRelaySettings, recentDecisions, modelName, modes, chatSwitch, setChatSwitch, getUsage, type Mode, type RelaySettings, type RelayStore } from './relay-store.js';
+import { getRelaySettings, saveRelaySettings, recentDecisions, modelName, modes, chatSwitch, getUsage, type Mode, type RelaySettings, type RelayStore } from './relay-store.js';
 import { candidates, checksStatus, describeError, linesFor, route, sizesFor } from './router.js';
 import { rank } from './ranking.js';
 import { factsOf, indexHint, pricesOf, readStored, standingsOf } from './standings.js';
@@ -12,13 +12,14 @@ import { INDEX_SOURCE, loadIndexTable } from './intelligence.js';
 import { AA_CREDIT, AA_SOURCE, getPriceKey, loadAaModels, setPriceKey } from './artificial-analysis.js';
 import { dayCounter, filterRecords, oldestRecord, priceFromList, pruneRecords, readRecords, summarize, usageQueryOf, type LogStore } from './usage-log.js';
 import { switchingOf } from './switching.js';
-import { timingOf, turnOff } from './relay-command.js';
+import { notePick, timingOf, turnOff, turnOn, type RelayDeps } from './relay-command.js';
+import type { ModelChoice } from './settings.js';
 
 const chatID = (input: unknown) => { const id = (input as { sessionID: string }).sessionID.trim(); if (!id) throw new Error('Name the chat'); return id; };
 
 /** The panel's and the pill's calls. Relay's settings are one set for every project; only the model lists come from this project's host. */
-export function registerRpc(context: Pick<Plugin.Context, 'rpc' | 'location' | 'model' | 'storage' | 'experimental' | 'session'>, options: { fetcher?: typeof fetch; now?: () => number; listMs?: number } = {}) {
-  const relayStore = context.storage as unknown as RelayStore;
+export function registerRpc(context: Pick<Plugin.Context, 'rpc' | 'location' | 'model' | 'storage' | 'experimental' | 'session'>, options: { fetcher?: typeof fetch; now?: () => number; listMs?: number; left?: RelayDeps['left'] } = {}) {
+  const relayStore = context.storage as unknown as RelayStore, left: RelayDeps['left'] = options.left ?? new Map(), chats = { store: relayStore, session: context.session, left };
   // One fetch of the index at a time, shared by the calls that arrive while it runs.
   let indexLoad: ReturnType<typeof loadIndexTable> | undefined;
   const indexTable = () => indexLoad ??= loadIndexTable(context.storage as never, options.fetcher ?? fetch, (options.now ?? Date.now)()).finally(() => { indexLoad = undefined; });
@@ -108,10 +109,13 @@ export function registerRpc(context: Pick<Plugin.Context, 'rpc' | 'location' | '
     },
     getRelayDecisions: async () => ({ directory: context.location.directory, decisions: await recentDecisions(relayStore) }),
     setRelayChat: async input => {
-      const sessionID = chatID(input), on = (input as { on: boolean }).on;
-      if (on) await setChatSwitch(relayStore, sessionID, true);
-      else await turnOff({ store: relayStore, session: context.session }, sessionID as Session.ID, timingOf({}).readMs);
+      const sessionID = chatID(input) as Session.ID, on = (input as { on: boolean }).on;
+      await (on ? turnOn : turnOff)(chats, sessionID, timingOf({}).readMs);
       return { on };
+    },
+    pickedModel: async input => {
+      notePick(left, chatID(input), (input as { model: ModelChoice }).model);
+      return {};
     },
     testDecider: async input => {
       const text = (input as { text: string }).text;

@@ -24,7 +24,7 @@ Relay routes inside the person's own OpenCode chat, one message at a time, acros
 ## Operating Context
 
 - **The panels.** "Relay" is an OpenCode Desktop side panel, 380 px wide, opened with **Open Relay** in the command palette or from the pill. "Relay usage" is a second side panel, 420 px wide, opened with **Open usage**.
-- **In the chat.** `/relay <message>` places one message; `/relay on` and `/relay off`, or the pill above the chat box, place every message of one chat. The terminal app has `/relay-stats`, and short notices in place of the pill.
+- **In the chat.** `/relay <message>` places one message; `/relay on` and `/relay off`, or the pill above the chat box, place every message of one chat. A model the person picks in the terminal app turns Relay off in that chat. The terminal app has `/relay-stats`, and short notices in place of the pill.
 - **Setup.** For each of Plan, Execute and Review: one or more models, each with an effort and an optional "use it for" line. One decision model (the decider), with a box to try a sample message, and an optional backup decider asked when the decider gives no answer. An optional Artificial Analysis key for prices and the index.
 - **Choosing a model** happens in a table of every model OpenCode offers (often 100+), compared by price per 1M tokens, context size and intelligence index.
 

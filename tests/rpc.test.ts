@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerRpc, RelayRpc } from '../src/rpc.js';
 import { recordDecision, saveReplies } from '../src/relay-store.js';
+import type { Left } from '../src/relay-command.js';
 import { AA_CREDIT, AA_LIST_URL, AA_SOURCE } from '../src/artificial-analysis.js';
 
 /** What the real host does with a handler: it supplies the typed-error factory, and the client sees a returned error as a rejected call (a thrown one only as "RPC call failed"). */
@@ -67,20 +68,32 @@ const picked = (name: string, value: unknown, confidence: number) => ({ type: 'c
 function relayHost(fetcher: typeof fetch = (async () => { throw new Error('no network in tests'); }) as typeof fetch) {
   const data = new Map<string, unknown>(), requests: any[] = [], removed: unknown[] = []; let lists = 0;
   let reply: unknown = { answers: [picked('mode', 'review', 0.97)], cost: 0 };
+  const left = new Map<string, Left>();
   const storage = { async get(key: string) { return structuredClone(data.get(key)); }, async set(key: string, value: unknown) { data.set(key, structuredClone(value)); }, async remove(key: string) { data.delete(key); } };
   const listed = (providerID: string, id: string, variants: string[] = []) => ({ providerID, id, name: id, enabled: true, status: 'active', variants: variants.map(variant => ({ id: variant })), capabilities: { input: ['text'], output: ['text'], tools: true }, limit: { context: 1000, output: 10 }, cost: [{ input: 0.24, output: 0, cache: { read: 0, write: 0 } }], headers: { authorization: 'secret' } });
   const connect = async (directory: string) => {
     let handlers: any;
     await registerRpc({
-      location: { directory }, storage, session: { async get() { return {}; }, instructions: { entry: { async remove(input: unknown) { removed.push(input); } } } },
+      location: { directory }, storage, session: { async get() { return { agent: 'plan', model: { providerID: 'p', id: 'deep', variant: 'default' } }; }, instructions: { entry: { async remove(input: unknown) { removed.push(input); } } } },
       model: { async list(input: { types?: string[] }) { lists++; return { data: input.types?.includes('decision') ? [listed('d', 'judge')] : [listed('p', 'm', ['high']), listed('p', 'deep')] }; } },
       experimental: { generate: { async decisions(request: unknown) { requests.push(request); return reply; } } },
       rpc: { async register(_d: unknown, h: unknown) { handlers = asClient(h); return { async dispose() {} }; } },
-    } as never, { fetcher });
+    } as never, { fetcher, left });
     return handlers;
   };
-  return { storage, requests, removed, connect, answer(next: unknown) { reply = next; }, lists: () => lists };
+  return { storage, requests, removed, left, connect, answer(next: unknown) { reply = next; }, lists: () => lists };
 }
+
+test('pickedModel keeps the model that a person picked in the terminal app for the next message, and quietly ignores a chat Relay does not remember', async () => {
+  const host = relayHost(), one = await host.connect('/one'), model = { providerID: 'p', id: 'm', variant: 'high' };
+  assert.deepEqual(fits(RelayRpc.methods.pickedModel.input, { sessionID: 'ses-1', model }), [], 'what the terminal part sends fits the declared input');
+  assert.deepEqual([await one.pickedModel({ sessionID: 'ses-1', model }), host.left.size], [{}, 0]);
+  await one.setRelayChat({ sessionID: 'ses-1', on: true });
+  assert.deepEqual(host.left.get('ses-1'), { agent: 'plan', model: relayDeep, from: null, at: 0 }, 'the pill remembers what the chat is on, as /relay on does');
+  assert.deepEqual(await one.pickedModel({ sessionID: 'ses-1', model }), {});
+  assert.deepEqual(host.left.get('ses-1')?.picked, model);
+  await assert.rejects(one.pickedModel({ sessionID: ' ', model }), { type: 'rejected', message: 'Name the chat' });
+});
 
 test('getRelay and saveRelay keep one set of settings for every project, and fit what they declare', async () => {
   const host = relayHost(), one = await host.connect('/one'), two = await host.connect('/two');

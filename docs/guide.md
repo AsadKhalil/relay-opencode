@@ -164,6 +164,8 @@ The screenshots show the panel with sample settings and sample rows, from the pr
 - Plan and Review use OpenCode's `plan` agent, which is meant for reading and planning, not editing. Only Execute uses `build`, which can change files.
 - When the decision model is not sure (under 60%), `/relay` uses Plan. With `/relay on`, the chat stays as it is.
 - In a long chat, a move to a cheaper model of the same mode is made only when it pays, and a model the chat no longer fits is not used. See [When Relay saves money](saving-money.md).
+- **In the terminal app, a model or an effort you pick yourself turns Relay off in that chat (since 22 Dec).** Your message goes out on your model, and a notice says that Relay is off. `/relay on` hands the choice back to Relay. In Desktop, Relay still replaces a model you pick while it is on, so turn it off with the pill first. [Known limits](status.md#known-limits) says when a pick is not noticed.
+- If you send a second message in the terminal app while Relay is still placing the first, the app puts the chat's old model back. Relay takes that back at once (since 22 Dec), so the running reply keeps its model.
 - When a model starts a helper (an OpenCode subagent) to check work, Relay gives that helper your Review model, even if the model that starts it asked for another one, and rules that make a review end: a verdict every time, and at most three checks.
 - In the terminal app, `/relay`, `/relay on` and `/relay off` work the same way. There is no pill there. Instead, a short notice at the top right says that Relay is on after `/relay on`, says after `/relay off` which model and agent the chat stays on, and says why whenever Relay did not place a message (since 22 Dec), for example because the chat was still answering.
 

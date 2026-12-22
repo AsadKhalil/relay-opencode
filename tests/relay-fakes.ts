@@ -88,6 +88,7 @@ export function fakeRelay(options: FakeOptions = {}) {
       return size === 'never' ? new Promise<number | null>(() => undefined) : size === undefined ? 2048 : size;
     },
     notify: (sessionID, message) => { notices.push([sessionID, message]); },
+    left: new Map(),
     waitMs: options.waitMs, sizeMs: options.sizeMs, readMs: options.readMs,
   };
   return { deps, calls, data, chat, notices };

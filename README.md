@@ -127,6 +127,7 @@ The settings are shared by all your projects. The terminal app has no settings s
 
 - **The Relay pill** above the chat box in Desktop shows whether Relay is on for that chat. Click it to turn Relay on or off.
 - **Plan and Review** use OpenCode's `plan` agent, which is meant for reading and planning. Only **Execute** uses `build`, which can change files.
+- **Pick a model yourself** in the terminal app, and Relay turns itself off in that chat. `/relay on` turns it on again.
 - **When the decider is not sure** (under 60%), `/relay` uses Plan. With `/relay on`, the chat stays as it is.
 
 ## Learn more

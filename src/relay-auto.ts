@@ -3,8 +3,8 @@ import type { Session } from '@opencode/schema/session';
 import { LATE, within } from './decider.js';
 import type { AaModel } from './artificial-analysis.js';
 import { replyOf } from './chat-facts.js';
-import { placeMessage, recordPlaced, timingOf, uploadsOf, type RelayDeps } from './relay-command.js';
-import { chatSwitch, decisionsOf, saveReplies, waitingReplies } from './relay-store.js';
+import { handPick, placeMessage, recordPlaced, timingOf, turnOff, unplaced, uploadsOf, type RelayDeps } from './relay-command.js';
+import { chatSwitch, decisionsOf, modelName, saveReplies, waitingReplies } from './relay-store.js';
 import { buildRecords, saveRecords, type LogStore } from './usage-log.js';
 
 // The switch. In a chat where `/relay on` (or the pill) turned it on, every message the person sends is placed the way `/relay` places one,
@@ -23,14 +23,23 @@ export function relayAutoHook(deps: RelayDeps) {
     try {
       // `/relay` placed this message already and marked its send.
       if (event.metadata?.relay !== undefined || !event.prompt?.text?.trim()) return;
-      const sessionID = event.sessionID as Session.ID, prompt = event.prompt;
+      const sessionID = event.sessionID as Session.ID, prompt = event.prompt, messageID = typeof event.messageID === 'string' ? event.messageID : null;
+      const window = event.metadata?.model !== undefined;   // a window names its model picker's choice with every message; the terminal app does not
       if (await within(() => chatSwitch(deps.store, sessionID), flagMs) !== true) return;
       // shortcut: the hook holds a message for at most three read limits; work still running then goes on without it, so a host call that
       // answers very late could switch the chat during the reply. The hook also does not wait for a `/relay` of the same chat that is still running.
       await within(async () => {
-        const placed = await placeMessage(deps, timing, { sessionID, prompt, unsure: 'stay', uploads: uploadsOf(event.metadata) });
+        // A person's own pick stands: Relay turns itself off in the chat (the owner, 22 Dec 2026), and the message goes out on that model. When
+        // the switch cannot be saved, turnOff throws, nothing is said, and the pick waits for the next message.
+        const picked = window ? null : await handPick(deps, sessionID, flagMs);
+        if (picked !== null) {
+          const off = await turnOff(deps, sessionID, timing.readMs), name = modelName(picked);
+          void recordPlaced(deps, sessionID, { outcome: { ...unplaced, from: name }, notes: [`you picked ${name} yourself, so Relay turned itself off in this chat`] }, messageID, `You picked the model yourself, so ${off} /relay on turns it on again.`);
+          return;
+        }
+        const placed = await placeMessage(deps, timing, { sessionID, prompt, unsure: 'stay', uploads: uploadsOf(event.metadata), window });
         // The record is for the panel; the message does not wait for it. recordPlaced never rejects.
-        void recordPlaced(deps, sessionID, placed, typeof event.messageID === 'string' ? event.messageID : null);
+        void recordPlaced(deps, sessionID, placed, messageID);
       }, timing.readMs * 3);
     } catch { /* never fail the person's message */ }
   };

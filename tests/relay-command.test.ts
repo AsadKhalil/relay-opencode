@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { relayCommand, isPicture, fileSize, localPath } from '../src/relay-command.js';
+import { relayCommand, isPicture, fileSize, localPath, notePick } from '../src/relay-command.js';
+import { relayAutoHook } from '../src/relay-auto.js';
 import { chatSwitch, recentDecisions } from '../src/relay-store.js';
 import { reviewRules } from '../src/router.js';
 import { entry, fakeModels, fakeRelay } from './relay-fakes.js';
@@ -148,6 +149,30 @@ test('/relay on says that Relay is on, and a /relay message that Relay did not p
   assert.deepEqual(on.notices, [['ses-1', 'Relay is on in this chat: it picks the model for every message. /relay off turns it off.']]);
   const failed = fakeRelay({ decision: new Error('no credit') }), placed = fakeRelay(); await run(failed); await run(placed);
   assert.deepEqual([failed.notices, placed.notices], [[['ses-1', 'Relay did not place this message: the decider gave no answer: no credit.']], []]);
+});
+
+test('a pick made after /relay on counts before the first message too, and /relay on forgets an earlier pick', async () => {
+  const eyes = { providerID: 'p', id: 'eyes', variant: null }, on = { ...typed, text: 'on', files: [] };
+  const message = (f: Fake) => relayAutoHook(f.deps)({ sessionID: 'ses-1', messageID: 'msg-1', prompt: typed } as never);
+  const f = fakeRelay(); await run(f, on);
+  notePick(f.deps.left, 'ses-1', eyes); f.chat.model = { ...eyes, variant: 'default' }; await message(f);
+  assert.deepEqual([await switchedOn(f), names(f).includes('decisions'), f.chat.model.id], [false, false, 'eyes']);
+  await run(f, on); notePick(f.deps.left, 'ses-1', { ...eyes, id: 'review' }); await run(f, on);
+  f.chat.model = { ...eyes, id: 'review', variant: 'default' }; await message(f);
+  assert.deepEqual([await switchedOn(f), f.chat.model.id], [true, 'exec'], '/relay on hands the choice back to Relay');
+  const unread = fakeRelay(); await run(unread, on); notePick(unread.deps.left, 'ses-1', eyes);
+  unread.deps.session = { ...unread.deps.session, get: async () => { throw new Error('no such chat'); } } as never;
+  await run(unread, on);
+  assert.deepEqual([await switchedOn(unread), unread.deps.left.has('ses-1')], [true, false], 'a chat that cannot be read is turned on all the same, and the pick is forgotten');
+});
+
+test("a second /relay message puts Relay's model back before it waits for the running reply", async () => {
+  const f = fakeRelay({ waitMs: 20 }); await run(f);
+  f.chat.model = { providerID: 'p', id: 'usual', variant: 'default' }; f.calls.length = 0;
+  f.deps.session = { ...f.deps.session, wait: (input: unknown) => { f.calls.push({ name: 'wait', input }); return new Promise(() => undefined); } } as never;
+  await run(f);
+  assert.deepEqual(names(f).slice(0, 2), ['get', 'switchModel']);
+  assert.deepEqual([f.chat.model, prompts(f).length], [{ providerID: 'p', id: 'exec', variant: 'high' }, 1]);
 });
 
 test('a toggle waits its turn in the chat, after a /relay message typed before it', async () => {

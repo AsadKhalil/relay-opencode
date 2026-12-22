@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BUSY_CHECK_MS, relayAutoHook, relayReplyHook } from '../src/relay-auto.js';
+import { CATCH_UP_MS, notePick } from '../src/relay-command.js';
 import { recentDecisions } from '../src/relay-store.js';
 import { reviewRules } from '../src/router.js';
 import { fakeModels, fakeRelay } from './relay-fakes.js';
@@ -100,6 +101,106 @@ test('a message that Relay did not place gives a notice with the reason, and a p
   const placed = turnOn(fakeRelay()), off = fakeRelay({ decision: new Error('no credit') });
   for (const f of [placed, off]) await relayAutoHook(f.deps)(event('fix the login test'));
   assert.deepEqual([placed.notices, off.notices], [[], []], 'a chat with the switch off gets none either');
+});
+
+// 22 Dec 2026: Relay overruled a model picked by hand on the next message. The owner chose that it turns itself off in that chat.
+const never = () => new Promise<never>(() => undefined);
+/** A chat with the switch on after one placed message: Relay left it on p/exec#high and the build agent; it was on p/usual before. */
+const placed = async (options?: Parameters<typeof fakeRelay>[0]) => { const f = turnOn(fakeRelay(options)); await relayAutoHook(f.deps)(event('fix the login test')); f.calls.length = 0; f.notices.length = 0; return f; };
+/** What a person's pick does in the terminal app: its Relay part says so at once, and the model reaches the chat with the next message. */
+const pick = (f: Fake, id: string, variant: string | null = null) => { notePick(f.deps.left, 'ses-1', { providerID: 'p', id, variant }); f.chat.model = { providerID: 'p', id, variant: variant ?? 'default' }; };
+const isOn = (f: Fake) => f.data.get('relay/on/ses-1') === true;
+
+test('a model or an effort picked by hand turns Relay off in that chat, and the message goes out on it', async () => {
+  for (const [id, variant, name] of [['eyes', null, 'p/eyes'], ['exec', null, 'p/exec']] as const) {
+    const f = await placed(); pick(f, id, variant);
+    await relayAutoHook(f.deps)(event('now the other test'));
+    assert.deepEqual([names(f).includes('decisions'), switches(f), isOn(f)], [false, ['remove'], false], 'nothing asked or switched; the review rules go');
+    const record = await last(f);
+    assert.deepEqual([record.mode, record.model, record.from, record.messageID, record.note], [null, null, name, 'msg-1', `you picked ${name} yourself, so Relay turned itself off in this chat`]);
+    assert.deepEqual(f.notices, [['ses-1', `You picked the model yourself, so Relay is off in this chat. It stays on ${name} and the build agent. /relay on turns it on again.`]]);
+  }
+});
+
+test('a model that nobody picked leaves Relay on, and the message is placed', async () => {
+  const cases: [string, (f: Fake) => void, Record<string, unknown>?][] = [
+    ['shift+tab changes the agent, and the model with it', f => { pick(f, 'eyes'); f.chat.agent = 'plan'; }],
+    ['the message came with another model than the picked one', f => { pick(f, 'eyes'); f.chat.model = { providerID: 'p', id: 'review', variant: 'default' }; }],
+    ["Relay's own model", f => pick(f, 'exec', 'high')],
+    ['a custom command with its own model: the terminal part says nothing', f => { f.chat.model = { providerID: 'p', id: 'eyes', variant: 'default' }; }],
+    ['a window, whose messages name their model', f => pick(f, 'eyes'), { model: { providerID: 'p', modelID: 'eyes' } }],
+    ['the model from before the switch, while the message box may still be catching up', f => pick(f, 'usual')],
+    ['a chat that Relay does not remember', f => { f.deps.left.clear(); pick(f, 'eyes'); }],
+  ];
+  for (const [label, change, metadata] of cases) {
+    const f = await placed(); change(f);
+    await relayAutoHook(f.deps)(event('now the other test', metadata));
+    assert.deepEqual([names(f).includes('decisions'), isOn(f), f.chat.model.id, f.notices], [true, true, 'exec', []], label);
+  }
+  const later = await placed(); later.deps.left.get('ses-1')!.at -= CATCH_UP_MS; pick(later, 'usual');
+  await relayAutoHook(later.deps)(event('now the other test'));
+  assert.equal(isOn(later), false, 'once the message box has caught up, the model from before is a pick like any other');
+});
+
+test("a pick counts for the next message only: 2.3.0's message box goes on sending the model that came with shift+tab", async () => {
+  const f = await placed(); pick(f, 'eyes'); f.chat.agent = 'plan';
+  await relayAutoHook(f.deps)(event('one'));
+  f.chat.model = { providerID: 'p', id: 'eyes', variant: 'default' };
+  await relayAutoHook(f.deps)(event('two'));
+  assert.deepEqual([isOn(f), f.chat.model.id], [true, 'exec']);
+});
+
+test('a pick made while Relay is still placing the message before counts for the next one', async () => {
+  const f: Fake = turnOn(fakeRelay({ decision: () => { notePick(f.deps.left, 'ses-1', { providerID: 'p', id: 'eyes', variant: null }); return { choice: 'execute', confidence: 0.9 }; } }));
+  await relayAutoHook(f.deps)(event('one'));
+  assert.equal(f.chat.model.id, 'exec');
+  f.chat.model = { providerID: 'p', id: 'eyes', variant: 'default' };
+  await relayAutoHook(f.deps)(event('two'));
+  assert.equal(isOn(f), false);
+});
+
+test('when the switch cannot be saved, the message still goes out on the picked model, nothing says that Relay is off, and the next message tries again', async () => {
+  const f = await placed({ readMs: 200 }), set = f.deps.store.set; pick(f, 'eyes');
+  for (const broken of [async () => { throw new Error('disk full'); }, never]) {
+    f.deps.store.set = broken as never;
+    assert.equal(await settles(relayAutoHook(f.deps)(event('two')), 1500), true);
+    assert.deepEqual([names(f).includes('decisions'), switches(f), f.chat.model.id, isOn(f), f.notices], [false, [], 'eyes', true, []]);
+  }
+  f.deps.store.set = set;
+  await relayAutoHook(f.deps)(event('three'));
+  assert.deepEqual([isOn(f), f.notices.length], [false, 1]);
+});
+
+// In the terminal app a message typed while Relay was still placing the one before took the chat back to the old model, and the running reply with it: 6 of 6 plans (22 Dec).
+test("the old model that a late message box sends is taken back at once, before Relay reads, asks or waits, and while the chat is working", async () => {
+  const f = await placed({ readMs: 150 }); f.chat.model = { providerID: 'p', id: 'usual', variant: 'default' };
+  f.deps.left.get('ses-1')!.at -= CATCH_UP_MS / 2;
+  f.deps.decide = never; f.deps.session = { ...f.deps.session, wait: never } as never;
+  await relayAutoHook(f.deps)(event('and the docs'));
+  assert.deepEqual(names(f).slice(0, 3), ['storageGet', 'get', 'switchModel'], 'the switch, the chat, and the model is back');
+  assert.deepEqual([switches(f), f.chat.model], [['switchModel'], { providerID: 'p', id: 'exec', variant: 'high' }]);
+  const left = f.deps.left.get('ses-1')!;
+  assert.ok(Date.now() - left.at < CATCH_UP_MS / 2, 'the box gets its time again after this switch');
+  assert.deepEqual(left.from, { providerID: 'p', id: 'usual', variant: null });
+});
+
+test('any other model is not taken back like that, nor is the old one later on or from a window', async () => {
+  const old = { providerID: 'p', id: 'usual', variant: 'default' };
+  const cases: [string, (f: Fake) => void, Record<string, unknown>?][] = [
+    ['later', f => { f.chat.model = old; f.deps.left.get('ses-1')!.at -= CATCH_UP_MS; }],
+    ['another model', f => { f.chat.model = { providerID: 'p', id: 'eyes', variant: 'default' }; }],
+    ['a window', f => { f.chat.model = old; }, { model: { providerID: 'p', modelID: 'usual' } }],
+  ];
+  for (const [label, change, metadata] of cases) {
+    const f = await placed(); change(f);
+    await relayAutoHook(f.deps)(event('and the docs', metadata));
+    assert.ok(names(f).indexOf('decisions') < names(f).indexOf('switchModel'), `${label}: placed like any message`);
+  }
+  const failing = await placed(), session = failing.deps.session; let tries = 0;
+  failing.chat.model = old;
+  failing.deps.session = { ...session, switchModel: async (input: never) => { if (++tries === 1) throw new Error('model gone'); return session.switchModel(input); } } as never;
+  await relayAutoHook(failing.deps)(event('and the docs'));
+  assert.deepEqual([failing.chat.model.id, (await last(failing)).note], ['exec', "Relay's model not put back: model gone"], 'the message is still placed');
 });
 
 test('a call that never answers or throws never holds the message long, and the hook never rejects', async () => {
