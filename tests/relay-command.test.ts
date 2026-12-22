@@ -121,6 +121,13 @@ test('/relay on and /relay off turn the switch for this chat, in any case and wi
   assert.deepEqual([prompts(h).length, await switchedOn(h)], [1, false], 'anything more than on or off is a message');
 });
 
+test('/relay on says that Relay is on, and a /relay message that Relay did not place says why', async () => {
+  const on = fakeRelay(); await run(on, { ...typed, text: 'on', files: [] });
+  assert.deepEqual(on.notices, [['ses-1', 'Relay is on in this chat: it picks the model for every message. /relay off turns it off.']]);
+  const failed = fakeRelay({ decision: new Error('no credit') }), placed = fakeRelay(); await run(failed); await run(placed);
+  assert.deepEqual([failed.notices, placed.notices], [[['ses-1', 'Relay did not place this message: the decider gave no answer: no credit.']], []]);
+});
+
 test('a toggle waits its turn in the chat, after a /relay message typed before it', async () => {
   const f = fakeRelay({ busyMs: 20 });
   const command = relayCommand(f.deps), go = (text: string) => command.execute({ sessionID: 'ses-1', prompt: { ...typed, text }, delivery: 'steer' } as never);

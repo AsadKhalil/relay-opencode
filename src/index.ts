@@ -18,9 +18,11 @@ export async function createRuntime(context: Plugin.Context) {
   };
   try {
     const rests: Rests = new Map();
+    let calls: Awaited<ReturnType<typeof registerRpc>> | undefined;   // registered last, and notices go out through it
     const relayDeps: RelayDeps = {
       session: context.session, store: context.storage as unknown as RelayStore, chatModels: () => listProjectModels(context), fileSize,
       decide: (decider, input, backup = null) => decideWithBackup({ decisions: request => context.experimental.generate.decisions(request as never) }, decider, backup, input, undefined, rests),
+      notify: (sessionID, message) => { void (async () => calls?.events.emit('notice', { sessionID, message }))().catch(() => undefined); },
     };
     // `/relay` in a chat. The host runs the callback again whenever it rebuilds its commands, so the command (and its per-chat queue) is made once.
     const relay = relayCommand(relayDeps);
@@ -40,7 +42,7 @@ export async function createRuntime(context: Plugin.Context) {
     // Just before a long chat is summarized, the usage records so far are kept, since the chat is listed from the summary on afterwards.
     const compaction = await context.session.hook('compaction', relayCompactionHook(usage));
     disposers.push(() => compaction.dispose());
-    const rpc = await registerRpc(context);
+    const rpc = calls = await registerRpc(context);
     disposers.push(() => rpc.dispose());
   } catch (error) {
     await dispose().catch(() => undefined);

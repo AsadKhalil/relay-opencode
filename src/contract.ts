@@ -86,7 +86,8 @@ const ownPart = { anyOf: [
 
 export const RelayRpc = Rpc.define({
   id: 'relay-opencode',
-  events: {},
+  /** A line for the person, which the terminal app shows when that chat is on its screen (src/tui.ts). It never holds message text. */
+  events: { notice: { schema: { type: 'object', properties: { sessionID: { type: 'string' }, message: { type: 'string' } }, required: ['sessionID', 'message'], additionalProperties: false } } },
   methods: {
     getRelay: { errors, input: nothing, output: relayOutput },
     saveRelay: { errors, input: { type: 'object', properties: { revision: { type: 'integer', minimum: 0 }, modes: modeListsInput, decider: nullableChoice, backup: nullableChoice }, required: ['revision', 'modes', 'decider'], additionalProperties: false }, output: relayOutput },

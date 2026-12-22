@@ -31,7 +31,7 @@ Thanks for helping. Relay is an OpenCode plugin (package `relay-opencode`). `/re
   - `relay-store.ts` keeps the settings and recent decisions; `usage-log.ts` keeps one usage record per reply; `chat-facts.ts` reads a chat's messages.
   - `costs.ts` is money; `intelligence.ts`, `artificial-analysis.ts` and `standings.ts` are the index and prices.
   - `rpc.ts` and `contract.ts` are the calls the panel makes; `gui.tsx` is the side panel and the pill, `gui-usage.tsx` the Relay usage tab; `relay-view.ts` and `usage-view.ts` hold the words and numbers they show; `gui-styles.ts` their styles.
-  - `tui.ts` is `/relay-stats` in the terminal app.
+  - `tui.ts` is Relay's part in the terminal app: `/relay-stats` and the notices.
 - `tests/` holds `node:test` tests, run through `tsx`. `tests/relay-fakes.ts` is a fake OpenCode host for the Relay tests.
 - `npm run preview:panel` shows both panels in a browser with sample data, at http://127.0.0.1:5199/?panel=models|usage&light=day|night&state=set|empty|retired. Use it to check a change to `src/gui*.tsx` or `src/gui-styles.ts` in day and night; the look is recorded in `DESIGN.md`.
 - `scripts/` holds the smoke (`smoke-host-model.mjs`), the package check, the decider's example run (`decider-examples.ts`) and size test (`decider-size.ts`, with its made-up cases), and the benchmark in `scripts/bench/`. The decider runs and the benchmark send real requests; run them only on purpose, as their headers say.

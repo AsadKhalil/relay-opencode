@@ -165,7 +165,7 @@ The screenshots show the panel with sample settings and sample rows, from the pr
 - When the decision model is not sure (under 60%), `/relay` uses Plan. With `/relay on`, the chat stays as it is.
 - In a long chat, a move to a cheaper model of the same mode is made only when it pays, and a model the chat no longer fits is not used. See [When Relay saves money](saving-money.md).
 - When a model starts a helper (an OpenCode subagent) to check work, Relay gives that helper your Review model, even if the model that starts it asked for another one, and rules that make a review end: a verdict every time, and at most three checks.
-- In the terminal app, `/relay`, `/relay on` and `/relay off` work the same way. There is no pill there, and `/relay on` prints nothing.
+- In the terminal app, `/relay`, `/relay on` and `/relay off` work the same way. There is no pill there. Instead, a short notice at the top right says that Relay is on after `/relay on`, and says why whenever Relay did not place a message (since 22 Dec), for example because the chat was still answering.
 
 ## If Open Relay is missing
 

@@ -85,6 +85,23 @@ test('a busy chat is not waited for: nothing is switched and the record says why
   assert.equal((await last(f)).note, 'the chat was still busy after 0.3 seconds');
 });
 
+// 22 Dec 2026: in the terminal app a message that Relay left alone looked like any other message; only the panel's Recent choices said why.
+test('a message that Relay did not place gives a notice with the reason, and a placed one gives none', async () => {
+  for (const [options, reason] of [
+    [{ decision: { choice: 'execute', confidence: 0.59 } }, 'not sure, so the chat stays as it is'],
+    [{ busyMs: 1000 }, 'the chat was still busy after 0.3 seconds'],
+    [{ decision: new Error('no credit') }, 'the decider gave no answer: no credit'],
+    [{ fail: { switchModel: new Error('model gone') } }, 'model not switched: model gone'],
+  ] as const) {
+    const f = turnOn(fakeRelay(options));
+    await relayAutoHook(f.deps)(event('fix the login test'));
+    assert.deepEqual(f.notices, [['ses-1', `Relay did not place this message: ${reason}.`]]);
+  }
+  const placed = turnOn(fakeRelay()), off = fakeRelay({ decision: new Error('no credit') });
+  for (const f of [placed, off]) await relayAutoHook(f.deps)(event('fix the login test'));
+  assert.deepEqual([placed.notices, off.notices], [[], []], 'a chat with the switch off gets none either');
+});
+
 test('a call that never answers or throws never holds the message long, and the hook never rejects', async () => {
   const flag = turnOn(fakeRelay({ readMs: 20 })), get = flag.deps.store.get;
   flag.deps.store.get = key => key.startsWith('relay/on/') ? new Promise(() => undefined) : get(key);

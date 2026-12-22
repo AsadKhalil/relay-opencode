@@ -40,7 +40,7 @@ const listed = (id: string, input: string[], variants: string[], context: number
 export const fakeModels = [listed('plan', ['text'], [], 100_000), listed('exec', ['text'], ['high'], 100_000), listed('review', ['text'], [], 100_000), listed('usual', ['text'], [], 100_000), listed('eyes', ['text', 'image'], [], 100_000), listed('small', ['text'], [], 1000)];
 
 export function fakeRelay(options: FakeOptions = {}) {
-  const calls: { name: string; input: unknown }[] = [], data = new Map<string, unknown>(), rests: Rests = new Map();
+  const calls: { name: string; input: unknown }[] = [], data = new Map<string, unknown>(), rests: Rests = new Map(), notices: [chat: string, message: string][] = [];
   const settings: RelaySettings = { revision: 1, modes: { plan: [entry('plan')], execute: [entry('exec', 'high')], review: [entry('review')] }, decider: { providerID: 'd', id: 'judge', variant: null }, ...options.settings };
   data.set('relay/settings', settings);
   for (const [key, value] of Object.entries(options.stored ?? {})) if (value !== 'never') data.set(key, value);
@@ -87,7 +87,8 @@ export function fakeRelay(options: FakeOptions = {}) {
       if (size instanceof Error) throw size;
       return size === 'never' ? new Promise<number | null>(() => undefined) : size === undefined ? 2048 : size;
     },
+    notify: (sessionID, message) => { notices.push([sessionID, message]); },
     waitMs: options.waitMs, sizeMs: options.sizeMs, readMs: options.readMs,
   };
-  return { deps, calls, data, chat };
+  return { deps, calls, data, chat, notices };
 }

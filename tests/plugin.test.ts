@@ -4,15 +4,15 @@ import { readFile } from 'node:fs/promises';
 import plugin from '../src/index.js';
 
 /** A host that keeps what the plugin adds as commands. The host runs the callback again whenever it rebuilds its commands, so the fake runs it twice. */
-function commandHost(records: Map<string, unknown>, options: { rpcFails?: boolean; messages?: unknown[]; silent?: boolean } = {}) {
-  const added: any[] = [], prompts: unknown[] = [], hooks: { name: string; handler: (event: any) => Promise<void> }[] = [], asked: any[] = []; let disposed = 0;
+function commandHost(records: Map<string, unknown>, options: { rpcFails?: boolean; messages?: unknown[]; silent?: boolean; emitFails?: 'throws' | 'rejects' } = {}) {
+  const added: any[] = [], emitted: unknown[] = [], prompts: unknown[] = [], hooks: { name: string; handler: (event: any) => Promise<void> }[] = [], asked: any[] = []; let disposed = 0;
   const sessionHooks: { name: string; handler: (event: any) => Promise<void>; disposed: boolean }[] = [];
   const ctx = {
     location: { directory: '/project' },
     storage: { async get(key: string) { return records.get(key); }, async set(key: string, value: unknown) { records.set(key, value); } },
     command: { async transform(callback: (editor: { add(definition: unknown): void }) => void) { for (const list of [[], added]) callback({ add(definition) { list.push(definition); } }); return { async dispose() { disposed++; } }; } },
     tool: { async hook(name: string, handler: (event: any) => Promise<void>) { hooks.push({ name, handler }); return { async dispose() { disposed++; } }; } },
-    rpc: { async register() { if (options.rpcFails) throw new Error('RPC failed'); return { async dispose() { disposed++; } }; } },
+    rpc: { async register() { if (options.rpcFails) throw new Error('RPC failed'); return { events: { emit(...args: unknown[]) { emitted.push(args); if (options.emitFails === 'throws') throw new Error('no stream'); return options.emitFails ? Promise.reject(new Error('no stream')) : Promise.resolve(); } }, async dispose() { disposed++; } }; } },
     model: { async list() { return { data: [{ providerID: 'p', id: 'm', name: 'M', enabled: true, status: 'active', variants: [], capabilities: { input: ['text'], output: ['text'], tools: true }, limit: { context: 100, output: 10 } }] }; } },
     experimental: { generate: { async decisions(request: unknown) { asked.push(request); if (options.silent) return new Promise(() => {}); return { answers: [{ type: 'choice', name: 'mode', choice: 'review', probabilities: [], confidence: 0.95 }], cost: 0 }; } } },
     session: {
@@ -22,7 +22,7 @@ function commandHost(records: Map<string, unknown>, options: { rpcFails?: boolea
       async hook(name: string, handler: (event: any) => Promise<void>) { const entry = { name, handler, disposed: false }; sessionHooks.push(entry); return { async dispose() { entry.disposed = true; } }; },
     },
   };
-  return { ctx, added, prompts, hooks, asked, sessionHooks, disposed: () => disposed };
+  return { ctx, added, emitted, prompts, hooks, asked, sessionHooks, disposed: () => disposed };
 }
 
 test('registers /relay, the helper hook, the switch hook, the idle hook and the panel calls once, and disposes them', async () => {
@@ -88,6 +88,16 @@ test('a decider that ran out of time is not waited for again by the next message
   await first;
   await send('m2');   // no time passes here, so this would hang if the decider were asked
   assert.equal(host.asked.length, 1);
+});
+
+test('a notice goes out as an event of the plugin, and one that cannot be sent never fails the message', async () => {
+  for (const emitFails of [undefined, 'throws', 'rejects'] as const) {
+    const host = commandHost(new Map<string, unknown>([['relay/on/ses-b', true]]), { emitFails });
+    await plugin.setup(host.ctx as never);
+    await host.sessionHooks.find(hook => hook.name === 'prompt')!.handler({ sessionID: 'ses-b', messageID: 'm1', delivery: 'steer', prompt: { text: 'Check the diff for mistakes.' } });
+    await new Promise(done => setImmediate(done));   // a rejection nobody handles would fail this test
+    assert.deepEqual(host.emitted, [['notice', { sessionID: 'ses-b', message: 'Relay did not place this message: no decider chosen.' }]]);
+  }
 });
 
 test('the helper hook as registered asks the host\'s decision call and gives a checking helper the Review model', async () => {

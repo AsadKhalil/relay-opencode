@@ -23,6 +23,8 @@ export type RelayDeps = {
   decide: (decider: ModelChoice | null, input: DecideInput, backup?: ModelChoice | null) => Promise<DeciderAnswer>;
   /** A file's size in bytes, or null when it is not a file on this machine. */
   fileSize: (uri: string) => Promise<number | null>;
+  /** Tells the person something about a chat, in the terminal app. It never throws, and nothing waits for it. */
+  notify: (sessionID: string, message: string) => void;
   /** How long a busy chat is waited for before the message goes out unchanged. Default: two minutes. */
   waitMs?: number;
   /** How long reading one file's size may take. Default: one second. */
@@ -149,8 +151,12 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
   return { outcome, notes };
 }
 
-/** The record is for the panel; losing it must not fail a message that was sent. `messageID` is the message's id in the chat, when the host gave one. */
-export async function recordPlaced(deps: Pick<RelayDeps, 'store'>, sessionID: string, { outcome, notes }: Placed, messageID: string | null = null): Promise<void> {
+/**
+ * The record, for the panel; losing it must not fail a message that was sent. `messageID` is the message's id in the chat, when the host gave
+ * one. A message that Relay did not place also gives a notice, since the terminal app has no pill to show it.
+ */
+export async function recordPlaced(deps: Pick<RelayDeps, 'store' | 'notify'>, sessionID: string, { outcome, notes }: Placed, messageID: string | null = null): Promise<void> {
+  if (outcome.model === null) deps.notify(sessionID, `Relay did not place this message: ${notes.join('; ')}.`);
   try { await recordDecision(deps.store, { at: new Date().toISOString(), sessionID, kind: 'chat', ...outcome, note: notes.length ? notes.join('; ') : null, messageID }); } catch { /* not recorded */ }
 }
 
@@ -181,6 +187,7 @@ export function relayCommand(deps: RelayDeps) {
         if (toggle === null) return relay(input);
         // `/relay on` or `/relay off`: the switch for this chat. Nothing is sent, and nothing is decided.
         if (await within(() => setChatSwitch(deps.store, input.sessionID, toggle), readMs) === LATE) throw new Error(`Relay: the switch could not be saved within ${readMs / 1000} seconds.`);
+        if (toggle) deps.notify(input.sessionID, 'Relay is on in this chat: it picks the model for every message. /relay off turns it off.');
       });
       const settled = turn.then(() => undefined, () => undefined);
       turns.set(input.sessionID, settled);

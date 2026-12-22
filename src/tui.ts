@@ -4,8 +4,9 @@ import type { UsageRow } from './relay-store.js';
 import { usageText } from './relay-view.js';
 import { describeError } from './router.js';
 
-// Relay's part in OpenCode's terminal app: `/relay-stats` shows, in a dialog, the totals Relay kept of its own messages before the usage tab
-// (the tab's "Before this history"). The server part keeps the totals; this only asks for them. Only types come from `@opencode/plugin/tui`: its index loads the terminal's Solid runtime, which this does not need.
+// Relay's part in OpenCode's terminal app. `/relay-stats` shows, in a dialog, the totals Relay kept of its own messages before the usage tab
+// (the tab's "Before this history"). The server part keeps the totals; this only asks for them. The server part's notices (a message that Relay
+// did not place) are shown as toasts, since the terminal app has no pill. Only types come from `@opencode/plugin/tui`: its index loads the terminal's Solid runtime, which this does not need.
 
 const TITLE = 'Relay: usage by model';
 type UsageView = { since: string | null; rows: UsageRow[]; credit: string | null };
@@ -24,9 +25,15 @@ async function showUsage(ctx: Plugin.Context): Promise<void> {
 const tui: Plugin.Definition = {
   id: 'relay-opencode',
   setup(ctx) {
+    // Without `global` a layer belongs to the app's `base` input mode, and the message box never reached the command (2.3.0 and 2.5.1, 22 Dec 2026).
     ctx.keymap.layer(() => ({
+      mode: 'global',
       commands: [{ id: 'relay-opencode.stats', title: TITLE, description: 'Every message Relay placed, by model and effort: requests, tokens and cost', group: 'Relay', palette: true, slash: { name: 'relay-stats' }, run: () => showUsage(ctx) }],
     }));
+    return ctx.client.rpc(RelayRpc).events.on('notice', event => {
+      const route = ctx.ui.router.current(), { sessionID, message } = event.data as { sessionID: string; message: string };
+      if (route.type === 'session' && route.sessionID === sessionID) ctx.ui.toast.show({ variant: 'info', title: 'Relay', message, duration: 8000 });
+    });
   },
 };
 export default tui;
