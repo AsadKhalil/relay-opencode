@@ -19,6 +19,17 @@ test('settings start empty, are one set for all projects, and reject a stale rev
   await assert.rejects(saveRelaySettings(db, 0, { modes: empty, decider: null }, chat, deciders), /stale/i);
 });
 
+test('a storage call that never answers holds the calls after it for five seconds, not until OpenCode restarts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const turn = () => new Promise(done => setImmediate(done)), stuck = { get: () => new Promise(() => undefined), set: async () => undefined };
+  void getRelaySettings(stuck); let read = false;
+  void getRelaySettings({ get: async () => undefined }).then(() => { read = true; });
+  await turn(); t.mock.timers.tick(4999); await turn();
+  assert.equal(read, false, 'one at a time, as long as the first may still answer');
+  t.mock.timers.tick(1); await turn();
+  assert.equal(read, true);
+});
+
 test('each choice carries its "use it for" line: white space collapsed, optional, and at most 200 characters', async () => {
   const db = store();
   assert.equal(USE_FOR_MAX, 200);

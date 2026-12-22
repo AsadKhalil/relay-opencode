@@ -145,3 +145,10 @@ test('when the calling chat can’t be read, there is no guard and the helper st
   assert.equal(input.model, 'p/flash#high', 'no writer, no guard: small work goes to the cheapest, not the first');
   assert.equal(input.prompt, `${task.prompt}\n\n${reviewRules}`);
 });
+
+// Last on purpose: a write that never finishes holds Relay's storage queue for five seconds.
+test('a record that is never saved does not stop a helper from starting', async () => {
+  const f = fakeRelay({ ...check, readMs: 50, hang: ['storageSet'] }), event = call({ ...task });
+  assert.equal(await settles(reviewHelperHook(f.deps)(event), 1000), true);
+  assert.equal((event.input as { model?: string }).model, 'p/review', 'and it still starts on the Review model');
+});

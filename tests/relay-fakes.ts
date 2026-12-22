@@ -23,6 +23,8 @@ export type FakeOptions = {
   /** A file's size by its address; default 2048 bytes. `never` does not answer. */
   sizes?: Record<string, number | null | Error | 'never'>;
   fail?: Partial<Record<Step, Error>>;
+  /** Host calls that never answer. */
+  hang?: Step[];
   /** The chat models on offer; default `fakeModels`, which list no price. */
   models?: typeof fakeModels;
   /** The chat's messages as `session.context` gives them; default none. `never` does not answer. */
@@ -47,7 +49,7 @@ export function fakeRelay(options: FakeOptions = {}) {
   const chat: { agent: string; model: { providerID: string; id: string; variant?: string } } = { agent: options.chat?.agent ?? 'plan', model: options.chat?.model ?? { providerID: 'p', id: 'usual', variant: 'default' } };
   const idleAt = Date.now() + (options.busyMs ?? 0);
   /** Every call is listed, a failing one included. */
-  const step = <T>(name: Step, input: unknown, work: () => T): T => { calls.push({ name, input }); const failure = options.fail?.[name]; if (failure) throw failure; return work(); };
+  const step = <T>(name: Step, input: unknown, work: () => T): T => { calls.push({ name, input }); const failure = options.fail?.[name]; if (failure) throw failure; return options.hang?.includes(name) ? new Promise(() => undefined) as T : work(); };
   const decisions = async (request: DecisionsRequest): Promise<unknown> => {
     calls.push({ name: 'decisions', input: request });
     const decision = options.decision ?? { choice: 'execute', confidence: 0.98 };
@@ -61,17 +63,17 @@ export function fakeRelay(options: FakeOptions = {}) {
     session: {
       async get(input: { sessionID: string }) { return step('get', input, () => options.parentID === 'never' ? new Promise(() => undefined) : ({ id: input.sessionID, agent: chat.agent, model: { ...chat.model }, ...(options.parentID ? { parentID: options.parentID } : {}) })); },
       async wait(input: unknown) { step('wait', input, () => undefined); const left = idleAt - Date.now(); if (left > 0) await sleep(left); calls.push({ name: 'idle', input }); },
-      async switchAgent(input: { agent: string }) { step('switchAgent', input, () => { chat.agent = input.agent; }); },
-      async switchModel(input: { model: { providerID: string; id: string; variant?: string } }) { step('switchModel', input, () => { chat.model = { variant: 'default', ...input.model }; }); },
+      async switchAgent(input: { agent: string }) { await step('switchAgent', input, () => { chat.agent = input.agent; }); },
+      async switchModel(input: { model: { providerID: string; id: string; variant?: string } }) { await step('switchModel', input, () => { chat.model = { variant: 'default', ...input.model }; }); },
       async prompt(input: { sessionID: string; delivery?: string }) { return step('prompt', input, () => ({ id: 'msg-sent', sessionID: input.sessionID, time: { created: Date.now() }, type: 'user', payload: {}, delivery: input.delivery ?? 'steer' })); },
       async context(input: unknown) { return step('context', input, () => options.messages === 'never' ? new Promise(() => undefined) : structuredClone(options.messages ?? [])); },
-      instructions: { entry: { async put(input: unknown) { step('put', input, () => undefined); }, async remove(input: unknown) { step('remove', input, () => undefined); } } },
+      instructions: { entry: { async put(input: unknown) { await step('put', input, () => undefined); }, async remove(input: unknown) { await step('remove', input, () => undefined); } } },
     } as never,
     store: {
       async get(key: string) { return step('storageGet', key, () => options.stored?.[key] === 'never' ? new Promise(() => undefined) : structuredClone(data.get(key))); },
-      async set(key: string, value: unknown) { step('storageSet', key, () => { data.set(key, structuredClone(value)); }); },
+      async set(key: string, value: unknown) { await step('storageSet', key, () => { data.set(key, structuredClone(value)); }); },
       // Plugin storage also removes and scans keys in order (2.3): the usage records use both.
-      async remove(key: string) { step('storageRemove', key, () => { data.delete(key); }); },
+      async remove(key: string) { await step('storageRemove', key, () => { data.delete(key); }); },
       async scan(input: { prefix: string; after?: string; limit?: number }) {
         return step('storageScan', input, () => {
           const keys = [...data.keys()].filter(key => key.startsWith(input.prefix) && (input.after === undefined || key > input.after)).sort(), page = keys.slice(0, input.limit ?? 100);

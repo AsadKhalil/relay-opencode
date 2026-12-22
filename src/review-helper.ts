@@ -25,9 +25,9 @@ export function reviewHelperHook(deps: Pick<RelayDeps, 'store' | 'chatModels' | 
     const chat = await deps.session.get({ sessionID: sessionID as Session.ID });
     return chat.model ? { providerID: chat.model.providerID, id: chat.model.id, variant: hostVariant(chat.model.variant) } : null;
   };
-  /** The record is for the panel; losing it must never fail a helper. */
+  /** The record is for the panel; losing it must never fail a helper, and a slow one holds it for a second at most. */
   const record = async (sessionID: string, fields: Partial<Decision>): Promise<void> => {
-    try { await recordDecision(deps.store, { at: new Date().toISOString(), sessionID, kind: 'helper', mode: null, confidence: null, fit: null, model: null, ms: 0, costUsd: null, note: null, ...fields }); } catch { /* not recorded */ }
+    try { await within(() => recordDecision(deps.store, { at: new Date().toISOString(), sessionID, kind: 'helper', mode: null, confidence: null, fit: null, model: null, ms: 0, costUsd: null, note: null, ...fields }), Math.min(readMs, 1000)); } catch { /* not recorded */ }
   };
   return async (event: ToolCall): Promise<void> => {
     if (event.tool !== 'subagent') return;

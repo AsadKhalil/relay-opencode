@@ -6,8 +6,16 @@ import { offered, validateChoices, type ModelChoice, type OfferedModel } from '.
 // shortcut: one queue for this loaded module, so its own reads and writes never interleave. A second process writing the same keys is not
 // held back by it; with no compare-and-set in stock storage, a save from two OpenCode processes in the same instant can still lose one.
 let queue: Promise<void> = Promise.resolve();
+/** How long one call may hold the queue. Without a limit, one that storage never answers held every later read and save until OpenCode restarted. */
+// shortcut: the call is given up on, not stopped, so one that storage answers later than this can still save over a newer save.
+const STUCK_MS = 5000;
 function serial<T>(task: () => Promise<T>): Promise<T> {
-  const result = queue.then(task); queue = result.then(() => undefined, () => undefined); return result;
+  const before = queue, result = before.then(task);
+  queue = before.then(() => new Promise<void>(free => {
+    const timer = setTimeout(free, STUCK_MS), done = () => { clearTimeout(timer); free(); };
+    result.then(done, done);
+  }));
+  return result;
 }
 export const modes = ['plan', 'execute', 'review'] as const;
 export type Mode = typeof modes[number];

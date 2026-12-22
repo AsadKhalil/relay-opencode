@@ -47,11 +47,11 @@ export type RelayDeps = {
   notify: (sessionID: string, message: string) => void;
   /** What Relay left each chat on: one table for the command, the hook and the panel's calls. */
   left: Map<string, Left>;
-  /** How long a busy chat is waited for before the message goes out unchanged. Default: two minutes. */
+  /** How long a busy chat is waited for before the message goes out unchanged, and how long OpenCode may take to confirm a send. Default: two minutes. */
   waitMs?: number;
   /** How long reading one file's size may take. Default: one second. */
   sizeMs?: number;
-  /** How long the settings, the chat or the model list may take before Relay gives up on them. Default: five seconds. */
+  /** How long a read, a switch or a save may take before Relay goes on without it. Default: five seconds. */
   readMs?: number;
 };
 type Invocation = { readonly sessionID: Session.ID; readonly prompt: PromptInput.Prompt; readonly delivery: 'steer' | 'queue' };
@@ -123,7 +123,8 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
   const outcome: Placed['outcome'] = { ...unplaced };
   const notes: string[] = [];
   const attempt = async (what: string, work: () => Promise<unknown>): Promise<boolean> => {
-    try { await work(); return true; } catch (error) { notes.push(`${what}: ${brief(error)}`); return false; }
+    try { if (await within(work, readMs) !== LATE) return true; notes.push(`${what}: no answer within ${readMs / 1000} seconds`); } catch (error) { notes.push(`${what}: ${brief(error)}`); }
+    return false;
   };
   const sized = async (uri: string): Promise<number | null> => {
     try { const bytes = await within(() => deps.fileSize(uri), sizeMs); return typeof bytes === 'number' && Number.isFinite(bytes) && bytes >= 0 ? bytes : null; } catch { return null; }
@@ -214,7 +215,7 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
     }
     if (result.mode === 'review') await attempt('review rules not set', () => deps.session.instructions.entry.put({ sessionID, key: REVIEW_RULES_KEY, value: reviewRules }));
     // shortcut: a failed remove is not reported. Rules that stay only say how to review, and there may be none to remove.
-    else try { await deps.session.instructions.entry.remove({ sessionID, key: REVIEW_RULES_KEY }); } catch { /* see the shortcut above */ }
+    else try { await within(() => deps.session.instructions.entry.remove({ sessionID, key: REVIEW_RULES_KEY }), readMs); } catch { /* see the shortcut above */ }
   };
   try { await place(); } catch (error) { notes.push(brief(error)); }
   return { outcome, notes };
@@ -224,9 +225,9 @@ export async function placeMessage(deps: RelayDeps, timing: Timing, input: { rea
  * The record, for the panel; losing it must not fail a message that was sent. `messageID` is the message's id in the chat, when the host gave
  * one. A message that Relay did not place also gives a notice, since the terminal app has no pill to show it.
  */
-export async function recordPlaced(deps: Pick<RelayDeps, 'store' | 'notify'>, sessionID: string, { outcome, notes }: Placed, messageID: string | null = null, notice = outcome.model === null ? `Relay did not place this message: ${notes.join('; ')}.` : null): Promise<void> {
+export async function recordPlaced(deps: Pick<RelayDeps, 'store' | 'notify' | 'readMs'>, sessionID: string, { outcome, notes }: Placed, messageID: string | null = null, notice = outcome.model === null ? `Relay did not place this message: ${notes.join('; ')}.` : null): Promise<void> {
   if (notice !== null) deps.notify(sessionID, notice);
-  try { await recordDecision(deps.store, { at: new Date().toISOString(), sessionID, kind: 'chat', ...outcome, note: notes.length ? notes.join('; ') : null, messageID }); } catch { /* not recorded */ }
+  try { await within(() => recordDecision(deps.store, { at: new Date().toISOString(), sessionID, kind: 'chat', ...outcome, note: notes.length ? notes.join('; ') : null, messageID }), timingOf(deps).readMs); } catch { /* not recorded */ }
 }
 
 const saveSwitch = async (store: RelayStore, sessionID: string, on: boolean, readMs: number): Promise<void> => {
@@ -255,14 +256,21 @@ export async function turnOff(deps: Pick<RelayDeps, 'store'> & { session: Pick<R
 }
 
 export function relayCommand(deps: RelayDeps) {
-  const timing = timingOf(deps), { readMs } = timing;
+  const timing = timingOf(deps), { readMs, waitMs } = timing;
   const turns = new Map<string, Promise<void>>();
 
   async function relay({ sessionID, prompt, delivery }: Invocation): Promise<void> {
     const placed = await placeMessage(deps, timing, { sessionID, prompt, unsure: 'plan', waitFirst: true });
     let failure: { error: unknown } | undefined, sent: unknown;
     // The marker tells the hook of a chat whose switch is on that this message is placed already. The host keeps it with the message and does not send it to the model.
-    try { sent = await deps.session.prompt({ ...prompt, sessionID, delivery, metadata: { relay: 'sent' } }); } catch (error) { failure = { error }; placed.notes.push(`the message could not be sent: ${brief(error)}`); }
+    try {
+      sent = await within(() => deps.session.prompt({ ...prompt, sessionID, delivery, metadata: { relay: 'sent' } }), waitMs);
+      // Never sent again: it may have gone. The person is told, and the chat's next message is not held.
+      if (sent === LATE) {
+        const late = `OpenCode did not confirm the message within ${waitMs / 1000} seconds`;
+        failure = { error: new Error(`Relay: ${late}. It may still arrive, so look in the chat before you send it again.`) }; placed.notes.push(`${late}, so it may not have gone`);
+      }
+    } catch (error) { failure = { error }; placed.notes.push(`the message could not be sent: ${brief(error)}`); }
     // The send gives back the new message's entry; its id is the message's id in the chat (seen on 2.3.0, 18 Nov).
     const messageID = (sent as { id?: unknown } | null | undefined)?.id;
     await recordPlaced(deps, sessionID, placed, typeof messageID === 'string' ? messageID : null);

@@ -241,6 +241,28 @@ test('a host call that never answers still sends the message once, and does not 
   assert.match((await last(f)).note!, /did not answer within 0\.02 seconds/);
 });
 
+test('a switch, the review rules or a record that OpenCode never answers does not hold the message, and the note says what', async () => {
+  const review = { decision: { choice: 'review', confidence: 0.9 } }, late = 'no answer within 0.05 seconds';
+  for (const [hang, note, options] of [['switchAgent', `agent not switched: ${late}`, {}], ['switchModel', `model not switched: ${late}`, {}], ['put', `review rules not set: ${late}`, review], ['remove', null, {}]] as const) {
+    const f = fakeRelay({ readMs: 50, hang: [hang], ...options });
+    assert.equal(await settles(run(f), 1000), true, hang);
+    assert.deepEqual(prompts(f), sent, hang); assert.equal((await last(f)).note, note);
+  }
+  const stuck = fakeRelay({ hang: ['switchModel'], readMs: 50 }); await run(stuck);
+  assert.equal((await last(stuck)).model, null, 'nobody confirmed the switch, so the record does not claim it');
+});
+
+test('a send that OpenCode never confirms is not repeated, says that it may have gone, and does not jam the chat', async () => {
+  const f = fakeRelay({ hang: ['prompt'], waitMs: 50 }), command = relayCommand(f.deps), go = (text: string) => command.execute({ sessionID: 'ses-1', prompt: { ...typed, text }, delivery: 'steer' } as never);
+  const first = go('first'); first.catch(() => undefined);
+  assert.equal(await settles(first, 1000), true);
+  await assert.rejects(first, /did not confirm the message within 0\.05 seconds\. It may still arrive, so look in the chat before you send it again/);
+  assert.match((await last(f)).note!, /OpenCode did not confirm the message/);
+  const second = go('second'); second.catch(() => undefined);
+  assert.equal(await settles(second, 1000), true);
+  assert.deepEqual(prompts(f).map(p => (p as { text: string }).text), ['first', 'second'], 'each was sent once');
+});
+
 test('a failure of storage, the chat lookup or the model list still sends once, unchanged', async () => {
   for (const [fail, note] of [[{ storageGet: new Error('storage offline') }, null], [{ get: new Error('no such chat') }, /the chat could not be read: no such chat/], [{ models: new Error('list failed') }, /the model list could not be read: list failed/], [{ storageSet: new Error('disk full') }, null], [{ remove: new Error('no') }, null]] as const) {
     const f = fakeRelay({ fail }); await run(f);
@@ -442,5 +464,12 @@ test('a start read that hangs leaves the start unknown and writes nothing; the m
 test('a failing storage write still sends the message once', async () => {
   const f = fakeRelay({ fail: { storageSet: new Error('disk full') } });
   await run(f);
+  assert.deepEqual(prompts(f), sent);
+});
+
+// Last on purpose: a write that never finishes holds Relay's storage queue for five seconds.
+test("a record that is never saved does not jam the chat's next /relay message", async () => {
+  const f = fakeRelay({ readMs: 50, hang: ['storageSet'] });
+  assert.equal(await settles(run(f), 1000), true);
   assert.deepEqual(prompts(f), sent);
 });
