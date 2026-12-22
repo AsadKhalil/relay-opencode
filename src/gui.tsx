@@ -5,7 +5,7 @@ import { offered, type ModelChoice } from './settings.js';
 import type { ListedModel } from './inventory.js';
 import { USE_FOR_MAX, type Decision, type Mode, type ModeChoice, type Prices, type RelaySettings } from './relay-store.js';
 import { describeError, modeLabel, reviewRules } from './router.js';
-import { borrowedNote, cheapestDecider, pinnedNote, relayUpdate, updateHint, checksLine, contextLabel, decisionLine, hintCell, hintText, indexLabel, indexTip, modelFacts, modelRows, nextEffort, noDeciderNote, ownChoiceNote, ownChoicePart, pickerModel, pillView, priceCell, priceTip, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, versionLabel, type OwnChoicePart, type TableOrder } from './relay-view.js';
+import { toldTo, borrowedNote, cheapestDecider, pinnedNote, relayUpdate, updateHint, checksLine, contextLabel, decisionLine, hintCell, hintText, indexLabel, indexTip, modelFacts, modelRows, nextEffort, noDeciderNote, ownChoiceNote, ownChoicePart, pickerModel, pillView, priceCell, priceTip, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, versionLabel, type OwnChoicePart, type TableOrder } from './relay-view.js';
 import { panelCss } from './gui-styles.js';
 import { Icon, boardLight } from './gui-parts.js';
 import type { IndexHint } from './standings.js';
@@ -379,7 +379,7 @@ export default Plugin.define({
                   <button type="button" class="rl-btn" disabled={trying() || !sample().trim() || !data()?.relay.settings.decider} onClick={() => void tryDecider()}><Icon name="try" />{trying() ? 'Asking…' : 'Try'}</button>
                 </div>
                 <Show when={tried()?.session === props.session ? tried() : undefined}>{shown => <div class={`rl-note ${shown().bad ? 'n-bad' : 'n-ok'}`} role="status"><span>{shown().text}</span></div>}</Show>
-                <details class="rl-fine"><summary><Icon name="chevron" size={12} />What it sends to {data()?.relay.settings.decider?.providerID ?? "the decider's provider"}</summary><p>{privacyNote(data()?.relay.settings.decider?.providerID ?? null)}</p></details>
+                <details class="rl-fine"><summary><Icon name="chevron" size={12} />What it sends to {toldTo(data()?.relay.settings.decider?.providerID ?? null, data()?.relay.settings.backup?.providerID)}</summary><p>{privacyNote(data()?.relay.settings.decider?.providerID ?? null, data()?.relay.settings.backup?.providerID)}</p></details>
               </section>
 
               <button type="button" class="rl-cost" onClick={() => ctx.layout.open(`${ctx.id}:usage`, props.session)} aria-label="Open Relay usage">

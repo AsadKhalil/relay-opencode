@@ -248,9 +248,11 @@ export function ownChoicePart(part: OwnChoicePart, choice: ModelChoice): string 
 /** The line under a list Relay would choose for by itself but cannot rank, saying what is missing. */
 export const ownChoiceNote = (part: OwnChoicePart): string | null => part?.kind === 'unranked' ? `Relay can't rank this list: ${part.reason}. The first model is used.` : null;
 
+/** Whose servers can get what the decider is told: its provider's, and the backup decider's. */
+export const toldTo = (providerID: string | null, backupID: string | null = null) => [...new Set([providerID ?? "the decider's provider", ...(backupID === null ? [] : [backupID])])].join(' and ');
 /** What leaves the machine to make a choice, and to whom. It names everything `describe` in `decider.ts` puts in a request, with that file's own limits. */
-export const privacyNote = (providerID: string | null) =>
-  `To choose, Relay sends to ${providerID ?? "the decider's provider"}: your message text (at most ${MAX_CHARS.toLocaleString('en-US')} characters), the end of the chat's last reply when it must choose between your models (at most ${MAX_REPLY_CHARS.toLocaleString('en-US')} characters of its text, with your home folder as ~), the start of the chat's first message when Relay asks how big the work is (at most ${MAX_TASK_CHARS.toLocaleString('en-US')} characters, with your home folder as ~), the names and sizes of attached files (the first ${MAX_FILE_NAMES}), how many pictures are attached, whether the chat's agent can change files, and the lines you wrote above. Never the contents of files, pictures, the model's reasoning or tool output, other earlier messages, or model names, prices or scores. While a decider and a Review model are chosen, the task text of each helper that a model starts is sent the same way — written by the calling model, so it may itself quote code, files or earlier chat, and the person does not see it before it goes out.`;
+export const privacyNote = (providerID: string | null, backupID: string | null = null) =>
+  `To choose, Relay sends to ${providerID ?? "the decider's provider"}: your message text (at most ${MAX_CHARS.toLocaleString('en-US')} characters), the end of the chat's last reply (at most ${MAX_REPLY_CHARS.toLocaleString('en-US')} characters of its text, with your home folder as ~), the start of the chat's first message when Relay asks how big the work is (at most ${MAX_TASK_CHARS.toLocaleString('en-US')} characters, with your home folder as ~), the names and sizes of attached files (the first ${MAX_FILE_NAMES}), how many pictures are attached, whether the chat's agent can change files, and the lines you wrote above. ${backupID === null ? '' : `When the decider gives no answer, the same goes to ${backupID}, for the backup decider. `}Never the contents of files, pictures, the model's reasoning or tool output, other earlier messages, or model names, prices or scores. While a decider and a Review model are chosen, the task text of each helper that a model starts is sent the same way — written by the calling model, so it may itself quote code, files or earlier chat, and the person does not see it before it goes out.`;
 
 /**
  * The model to put in Desktop's model picker after Relay switched a chat. Desktop sends the picker's model with every message (seen on
@@ -292,7 +294,7 @@ export function pillView(state: { on: boolean; last: (Shown & Pick<Decision, 'ki
   };
 }
 
-export const switchHint = 'To send every message in one chat through Relay, type /relay on in that chat or use the Relay pill above its chat box; /relay off turns it off. In the terminal app, /relay on and /relay off work the same way, without the pill.';
+export const switchHint = 'To send every message in one chat through Relay, type /relay on in that chat or use the Relay pill above its chat box; /relay off turns it off. In the terminal app, /relay on and /relay off work the same way, without the pill, and a model you pick yourself turns Relay off.';
 
 export const checksLine = (checks: { active: boolean; note: string | null }) =>
   checks.active ? 'Helpers that check work start on a Review model.' : `Helpers that check work keep the chat's model: ${checks.note ?? 'not set up'}.`;

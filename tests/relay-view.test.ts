@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { borrowedNote, cheapestDecider, pinnedNote, relayUpdate, hintCell, hintText, priceTip, cheapestFirst, checksLine, contextLabel, indexTip, modelFacts, RELAY_VERSION, versionLabel, decisionLine, indexLabel, modelRows, nextEffort, noDeciderNote, pickerModel, pillView, priceCell, priceLabel, ownChoiceNote, ownChoicePart, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, usageCells, usageText } from '../src/relay-view.js';
+import { toldTo, borrowedNote, cheapestDecider, pinnedNote, relayUpdate, hintCell, hintText, priceTip, cheapestFirst, checksLine, contextLabel, indexTip, modelFacts, RELAY_VERSION, versionLabel, decisionLine, indexLabel, modelRows, nextEffort, noDeciderNote, pickerModel, pillView, priceCell, priceLabel, ownChoiceNote, ownChoicePart, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, usageCells, usageText } from '../src/relay-view.js';
 import type { UsageRow } from '../src/relay-store.js';
 import { buildDecisionRequest, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS } from '../src/decider.js';
 
@@ -45,8 +45,12 @@ test('a try in the test box reads as one line, with the cost', () => {
 });
 
 test('the panel says what is sent to the decider and to whom, with the limits the decider really has', () => {
-  assert.equal(privacyNote('opencode'), "To choose, Relay sends to opencode: your message text (at most 4,000 characters), the end of the chat's last reply when it must choose between your models (at most 1,500 characters of its text, with your home folder as ~), the start of the chat's first message when Relay asks how big the work is (at most 1,500 characters, with your home folder as ~), the names and sizes of attached files (the first 10), how many pictures are attached, whether the chat's agent can change files, and the lines you wrote above. Never the contents of files, pictures, the model's reasoning or tool output, other earlier messages, or model names, prices or scores. While a decider and a Review model are chosen, the task text of each helper that a model starts is sent the same way — written by the calling model, so it may itself quote code, files or earlier chat, and the person does not see it before it goes out.");
+  assert.equal(privacyNote('opencode'), "To choose, Relay sends to opencode: your message text (at most 4,000 characters), the end of the chat's last reply (at most 1,500 characters of its text, with your home folder as ~), the start of the chat's first message when Relay asks how big the work is (at most 1,500 characters, with your home folder as ~), the names and sizes of attached files (the first 10), how many pictures are attached, whether the chat's agent can change files, and the lines you wrote above. Never the contents of files, pictures, the model's reasoning or tool output, other earlier messages, or model names, prices or scores. While a decider and a Review model are chosen, the task text of each helper that a model starts is sent the same way — written by the calling model, so it may itself quote code, files or earlier chat, and the person does not see it before it goes out.");
   assert.match(privacyNote(null), /^To choose, Relay sends to the decider's provider: your message text/);
+  assert.match(privacyNote('opencode', 'ollama-cloud'), /and the lines you wrote above\. When the decider gives no answer, the same goes to ollama-cloud, for the backup decider\. Never the contents/);
+  assert.deepEqual([toldTo('opencode'), toldTo('opencode', 'opencode'), toldTo('opencode', 'ollama-cloud'), toldTo(null)], ['opencode', 'opencode', 'opencode and ollama-cloud', "the decider's provider"]);
+  // Until 22 Dec 2026 the note said the reply went only when Relay must choose between models. It goes with one model a mode too.
+  assert.match(JSON.stringify(buildDecisionRequest({ providerID: 'opencode', id: 'judge', variant: null }, { kind: 'chat', text: 'yes', agent: 'plan', files: [], images: 0, lines: {}, reply: 'Shall I go on?' })), /Shall I go on\?/);
   assert.deepEqual([MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS], [4000, 10, 1500]);
   // Everything the request carries is something the sentence names: the text, file names with sizes, a count of pictures, what the agent can do and the lines.
   const request = buildDecisionRequest({ providerID: 'opencode', id: 'judge', variant: null }, { kind: 'chat', text: 'fix the test', agent: 'build', files: [{ name: 'C:/home/me/notes.txt', bytes: 2048 }], images: 2, lines: { plan: ['deep design', 'quick questions'] } });
@@ -70,7 +74,7 @@ test('the pill says whether every message in this chat goes through Relay, offer
 });
 
 test('the Modes tab says how to turn Relay on for every message in one chat', () => {
-  assert.equal(switchHint, 'To send every message in one chat through Relay, type /relay on in that chat or use the Relay pill above its chat box; /relay off turns it off. In the terminal app, /relay on and /relay off work the same way, without the pill.');
+  assert.equal(switchHint, 'To send every message in one chat through Relay, type /relay on in that chat or use the Relay pill above its chat box; /relay off turns it off. In the terminal app, /relay on and /relay off work the same way, without the pill, and a model you pick yourself turns Relay off.');
 });
 
 test('the panel says whether helpers that check work get a Review model', () => {

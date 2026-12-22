@@ -121,7 +121,7 @@ The settings are shared by all your projects. The terminal app has no settings s
 |---|---|
 | `/relay <message>` | Relay picks the mode and the model for this one message, switches the chat, and sends it. |
 | `/relay on` | Every message you send in this chat goes through Relay, without typing `/relay`. |
-| `/relay off` | This chat goes back to normal. |
+| `/relay off` | Relay stops choosing in this chat. The chat stays on the model and the agent it is on. |
 | **Open Relay usage** (Ctrl+K) | The Relay usage tab: cost, tokens and records of every chat. |
 | `/relay-stats` | In the terminal app: the totals Relay counted of its own messages before the usage tab. |
 
@@ -133,7 +133,7 @@ The settings are shared by all your projects. The terminal app has no settings s
 ## Learn more
 
 - [Guide](docs/guide.md): each setting, the usage tab, the pill, Recent choices, other ways to install, and what to do if **Open Relay** is missing.
-- [When Relay saves money](docs/saving-money.md): a switch to another model has a price, and Relay moves a chat only when it pays.
+- [When Relay saves money](docs/saving-money.md): a switch to another model has a price. Within one kind of work, Relay moves a chat to a cheaper model only when that pays.
 - [What leaves your machine](docs/privacy.md)
 - [Prices and the intelligence index](docs/data-sources.md): where the numbers come from.
 - [What has been tested, and known limits](docs/status.md)
