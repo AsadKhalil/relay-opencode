@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import plugin from '../src/index.js';
 
 /** A host that keeps what the plugin adds as commands. The host runs the callback again whenever it rebuilds its commands, so the fake runs it twice. */
-function commandHost(records: Map<string, unknown>, options: { rpcFails?: boolean; messages?: unknown[] } = {}) {
+function commandHost(records: Map<string, unknown>, options: { rpcFails?: boolean; messages?: unknown[]; silent?: boolean } = {}) {
   const added: any[] = [], prompts: unknown[] = [], hooks: { name: string; handler: (event: any) => Promise<void> }[] = [], asked: any[] = []; let disposed = 0;
   const sessionHooks: { name: string; handler: (event: any) => Promise<void>; disposed: boolean }[] = [];
   const ctx = {
@@ -14,7 +14,7 @@ function commandHost(records: Map<string, unknown>, options: { rpcFails?: boolea
     tool: { async hook(name: string, handler: (event: any) => Promise<void>) { hooks.push({ name, handler }); return { async dispose() { disposed++; } }; } },
     rpc: { async register() { if (options.rpcFails) throw new Error('RPC failed'); return { async dispose() { disposed++; } }; } },
     model: { async list() { return { data: [{ providerID: 'p', id: 'm', name: 'M', enabled: true, status: 'active', variants: [], capabilities: { input: ['text'], output: ['text'], tools: true }, limit: { context: 100, output: 10 } }] }; } },
-    experimental: { generate: { async decisions(request: unknown) { asked.push(request); return { answers: [{ type: 'choice', name: 'mode', choice: 'review', probabilities: [], confidence: 0.95 }], cost: 0 }; } } },
+    experimental: { generate: { async decisions(request: unknown) { asked.push(request); if (options.silent) return new Promise(() => {}); return { answers: [{ type: 'choice', name: 'mode', choice: 'review', probabilities: [], confidence: 0.95 }], cost: 0 }; } } },
     session: {
       async get() { return {}; },
       async prompt(input: unknown) { prompts.push(input); },
@@ -75,6 +75,19 @@ test('the switch hook as registered places a message in a chat whose switch is o
   await new Promise(done => setTimeout(done, 20));   // the record is written after the hook returns
   assert.deepEqual((records.get('relay/decisions') as any[]).map(item => [item.kind, item.sessionID, item.mode]), [['chat', 'ses-b', 'review']]);
   assert.deepEqual(host.prompts, [], 'the hook never sends');
+});
+
+test('a decider that ran out of time is not waited for again by the next message, through the hook as registered', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const records = new Map<string, unknown>([['relay/settings', { revision: 1, modes: { plan: [], execute: [], review: [{ providerID: 'p', id: 'm', variant: null, useFor: '' }] }, decider: { providerID: 'd', id: 'judge', variant: null } }], ['relay/on/ses-b', true]]), host = commandHost(records, { silent: true });
+  await plugin.setup(host.ctx as never);
+  const send = (messageID: string) => host.sessionHooks.find(hook => hook.name === 'prompt')!.handler({ sessionID: 'ses-b', messageID, delivery: 'steer', prompt: { text: 'Check the diff for mistakes.' } });
+  const first = send('m1');
+  while (!host.asked.length) await new Promise(done => setImmediate(done));
+  t.mock.timers.tick(5000);
+  await first;
+  await send('m2');   // no time passes here, so this would hang if the decider were asked
+  assert.equal(host.asked.length, 1);
 });
 
 test('the helper hook as registered asks the host\'s decision call and gives a checking helper the Review model', async () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backupAnswered, backupNote, buildDecisionRequest, capText, decide, deciderFailed, decideWithBackup, firstRequest, lastReply, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS, TIMEOUT_MS, withoutHome, type DecideInput, type DecisionsRequest, type FileFact } from '../src/decider.js';
+import { backupAnswered, backupNote, buildDecisionRequest, capText, decide, deciderFailed, decideWithBackup, firstRequest, lastReply, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS, REST_MS, TIMEOUT_MS, withoutHome, type DecideInput, type DecisionsRequest, type FileFact, type Rests } from '../src/decider.js';
 
 const judge = { providerID: 'd', id: 'judge', variant: null };
 const chat: DecideInput = { kind: 'chat', text: 'fix the login test', agent: 'plan', files: [{ name: 'a.txt', bytes: 2048 }], images: 0, lines: {} };
@@ -202,6 +202,44 @@ test('a backup decider answers only when the decider did not, and the note says 
   assert.deepEqual([none.kind === 'none' && none.reason, asked], ['no decider chosen', []], 'a backup alone decides nothing');
   const late = await decideWithBackup({ decisions: async request => request.model.id === 'judge' ? new Promise(() => {}) : reply('plan', 0.8) }, judge, spare, chat, 10);
   assert.equal(backupNote(late), 'the backup decider answered (the decider took longer than 0.01 seconds)');
+});
+
+// 22 Dec 2026: with a decider that had stopped answering, every message waited five seconds, and ten with a backup that had stopped too.
+test('a decider that took too long rests for half a minute; then one message tries it, and an answer ends the rest', async () => {
+  const rests: Rests = new Map(); let asked = 0, silent = true;
+  const host = { decisions: async () => { asked++; return silent ? new Promise(() => {}) : reply('plan', 0.9); } };
+  const ask = async () => { const answer = await decideWithBackup(host, judge, null, chat, 10, rests); return answer.kind === 'none' ? answer.reason : answer.mode; };
+  const late = 'the decider took longer than 0.01 seconds', resting = `${late} a moment ago, so it was not asked`;
+  assert.deepEqual([await ask(), REST_MS], [late, 30_000]);
+  const left = (rests.get('d/judge') ?? 0) - Date.now();
+  assert.ok(left > REST_MS - 1000 && left <= REST_MS, `rests ${left} ms more`);
+  assert.deepEqual([await ask(), asked], [resting, 1], 'the next message does not wait');
+  assert.ok(deciderFailed(resting), 'the pill still says that the decider did not help');
+  rests.set('d/judge', Date.now() - 1);
+  assert.deepEqual([await Promise.all([ask(), ask()]), asked], [[late, resting], 2], 'the rest is over: one message tries it, the one beside it does not wait too');
+  assert.deepEqual([await ask(), asked], [resting, 2], 'still silent, so it rests again');
+  rests.set('d/judge', Date.now() - 1); silent = false;
+  assert.deepEqual([await ask(), await ask(), rests.size, asked], ['plan', 'plan', 0, 4]);
+});
+
+test('only running out of time makes a decider rest: an error comes back at once, so the next message asks again', async () => {
+  const rests: Rests = new Map(); let asked = 0;
+  for (const _ of [1, 2]) await decideWithBackup({ decisions: async () => { asked++; throw new Error('no credit'); } }, judge, null, chat, 10, rests);
+  assert.deepEqual([asked, rests.size], [2, 0]);
+});
+
+test('while the decider rests the backup is asked at once, and a backup that took too long rests as well', async () => {
+  const spare = { providerID: 'd', id: 'spare', variant: null }, rests: Rests = new Map(), asked: string[] = []; let silent = ['judge'];
+  const host = { decisions: async (request: DecisionsRequest) => { asked.push(request.model.id); return silent.includes(request.model.id) ? new Promise(() => {}) : reply('plan', 0.8); } };
+  const ask = () => decideWithBackup(host, judge, spare, chat, 10, rests);
+  await ask();
+  const second = await ask();
+  assert.deepEqual([backupNote(second), asked], ['the backup decider answered (the decider took longer than 0.01 seconds a moment ago, so it was not asked)', ['judge', 'spare', 'spare']]);
+  silent = ['judge', 'spare']; asked.length = 0;
+  await ask();
+  const both = await ask();
+  assert.equal(both.kind === 'none' && both.reason, 'the decider took longer than 0.01 seconds a moment ago, so it was not asked; the backup decider took longer than 0.01 seconds a moment ago, so it was not asked');
+  assert.deepEqual(asked, ['spare'], 'neither is waited for twice');
 });
 
 test('it gives up after the time limit and ignores a late answer and a late failure', async () => {

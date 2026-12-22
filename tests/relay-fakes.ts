@@ -1,4 +1,4 @@
-import { decideWithBackup, type DecisionsRequest } from '../src/decider.js';
+import { decideWithBackup, type DecisionsRequest, type Rests } from '../src/decider.js';
 import type { PriceStep } from '../src/inventory.js';
 import type { RelayDeps } from '../src/relay-command.js';
 import type { Mode, RelaySettings } from '../src/relay-store.js';
@@ -40,7 +40,7 @@ const listed = (id: string, input: string[], variants: string[], context: number
 export const fakeModels = [listed('plan', ['text'], [], 100_000), listed('exec', ['text'], ['high'], 100_000), listed('review', ['text'], [], 100_000), listed('usual', ['text'], [], 100_000), listed('eyes', ['text', 'image'], [], 100_000), listed('small', ['text'], [], 1000)];
 
 export function fakeRelay(options: FakeOptions = {}) {
-  const calls: { name: string; input: unknown }[] = [], data = new Map<string, unknown>();
+  const calls: { name: string; input: unknown }[] = [], data = new Map<string, unknown>(), rests: Rests = new Map();
   const settings: RelaySettings = { revision: 1, modes: { plan: [entry('plan')], execute: [entry('exec', 'high')], review: [entry('review')] }, decider: { providerID: 'd', id: 'judge', variant: null }, ...options.settings };
   data.set('relay/settings', settings);
   for (const [key, value] of Object.entries(options.stored ?? {})) if (value !== 'never') data.set(key, value);
@@ -80,7 +80,7 @@ export function fakeRelay(options: FakeOptions = {}) {
       },
     } as RelayDeps['store'],
     chatModels: async () => step('models', undefined, () => options.models ?? fakeModels),
-    decide: (decider, input, backup = null) => decideWithBackup({ decisions }, decider, backup, input, options.decideMs),
+    decide: (decider, input, backup = null) => decideWithBackup({ decisions }, decider, backup, input, options.decideMs, rests),
     fileSize: async uri => {
       calls.push({ name: 'size', input: uri });
       const size = options.sizes?.[uri];

@@ -1,5 +1,5 @@
 import { usdString } from './costs.js';
-import { modes, type Mode } from './relay-store.js';
+import { modelName, modes, type Mode } from './relay-store.js';
 import { brief, safeHead, MAX_LINES, type DeciderAnswer, type LineAnswer } from './router.js';
 import type { SizeAnswer } from './ranking.js';
 import type { ModelChoice } from './settings.js';
@@ -15,6 +15,10 @@ export const MAX_REPLY_CHARS = 1500;
 /** How much of the chat's first message the size question sees: its start, where a task is stated. */
 export const MAX_TASK_CHARS = 1500;
 export const TIMEOUT_MS = 5000;
+/** How long a decider that took longer than that is left alone, so that a dead one does not hold every message for the whole limit. */
+export const REST_MS = 30_000;
+/** Until when each decider that took too long rests, by its name. One table for each running Relay. */
+export type Rests = Map<string, number>;
 export const MAX_FILE_NAMES = 10;
 const MAX_NAME = 80;
 
@@ -196,27 +200,37 @@ export async function within<T>(work: () => T | Promise<T>, ms: number): Promise
 /** Whether a record's note says the decider was asked and did not help: one of the three reasons `read` and `decide` give, perhaps after another note. */
 export const deciderFailed = (note: string | null): boolean => note !== null && /(^|; )the decider( gave no answer|'s answer could not be read| took longer than)/.test(note);
 
-/** Asks the decider once and never throws. A late answer and a late failure are both dropped. */
-export async function decide(host: DecisionsHost, decider: ModelChoice | null, input: DecideInput, timeoutMs = TIMEOUT_MS): Promise<DeciderAnswer> {
+/**
+ * Asks the decider once and never throws. A late answer and a late failure are both dropped. With `rests`, a decider that ran out of time is
+ * not asked for the next `REST_MS`; then one message tries it, and the ones that come meanwhile still do without it.
+ */
+export async function decide(host: DecisionsHost, decider: ModelChoice | null, input: DecideInput, timeoutMs = TIMEOUT_MS, rests?: Rests): Promise<DeciderAnswer> {
   if (!decider) return { kind: 'none', reason: 'no decider chosen', ms: 0 };
-  const started = Date.now();
+  const started = Date.now(), name = modelName(decider), until = rests?.get(name), late = `the decider took longer than ${timeoutMs / 1000} seconds`;
+  if (until !== undefined) {
+    if (started < until) return { kind: 'none', reason: `${late} a moment ago, so it was not asked`, ms: 0 };
+    rests?.set(name, started + REST_MS);
+  }
   try {
     const result = await within(() => host.decisions(buildDecisionRequest(decider, input)), timeoutMs);
-    if (result === LATE) return { kind: 'none', reason: `the decider took longer than ${timeoutMs / 1000} seconds`, ms: Date.now() - started };
+    if (result === LATE) { rests?.set(name, Date.now() + REST_MS); return { kind: 'none', reason: late, ms: Date.now() - started }; }
+    rests?.delete(name);
     return read(result, input, Date.now() - started);
   } catch (error) {
+    rests?.delete(name);
     return { kind: 'none', reason: `the decider gave no answer: ${brief(error)}`, ms: Date.now() - started };
   }
 }
 
 /**
  * The decider, then the backup decider when the decider gave no answer (no credit left, a failure, an unreadable or late answer). An answer
- * from the backup carries the decider's reason in `backupFor`. Each is limited to `timeoutMs`, so a late decider can hold a message twice as long.
+ * from the backup carries the decider's reason in `backupFor`. Each is limited to `timeoutMs`, so a late decider can hold a message twice as
+ * long; both rest after that (`rests`), so the messages after it do not wait.
  */
-export async function decideWithBackup(host: DecisionsHost, decider: ModelChoice | null, backup: ModelChoice | null, input: DecideInput, timeoutMs = TIMEOUT_MS): Promise<DeciderAnswer> {
-  const first = await decide(host, decider, input, timeoutMs);
+export async function decideWithBackup(host: DecisionsHost, decider: ModelChoice | null, backup: ModelChoice | null, input: DecideInput, timeoutMs = TIMEOUT_MS, rests?: Rests): Promise<DeciderAnswer> {
+  const first = await decide(host, decider, input, timeoutMs, rests);
   if (first.kind === 'answer' || !decider || !backup) return first;
-  const second = await decide(host, backup, input, timeoutMs), ms = first.ms + second.ms;
+  const second = await decide(host, backup, input, timeoutMs, rests), ms = first.ms + second.ms;
   return second.kind === 'answer' ? { ...second, ms, backupFor: first.reason } : { kind: 'none', reason: `${first.reason}; ${second.reason.replace(/^the decider/, 'the backup decider')}`, ms };
 }
 /** The note for a placed message that the backup decider answered, else null. It never reads as `deciderFailed`: the message was placed. */
