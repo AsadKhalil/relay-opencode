@@ -29,6 +29,9 @@ const LOOK_MS = 100, CALM = 10;
  * by Relay or by a command, so only a model that the chat is not on counts, and only once it has stood for two looks. Nothing counts for a second
  * after another chat was opened or the chat's agent changed: 2.3.0's box then shows a model of its own for that agent. shift+tab changes the box's
  * model too, before the chat's agent; the server part tells that one. Nothing here may throw: an error would land in the terminal app.
+ *
+ * OpenCode puts a folder away after about an hour without use. The first call loads it again and is refused meanwhile, so a refused pick is told
+ * again each second, ten times at most, and only while the box still shows it: a box that moved on is another pick's, or followed Relay.
  */
 // shortcut: it looks ten times a second, so a model picked and sent within a fifth of a second is not noticed, and Relay places that message.
 function watchPicks(ctx: Plugin.Context): () => void {
@@ -43,11 +46,15 @@ function watchPicks(ctx: Plugin.Context): () => void {
     if (name === stood) return;
     const before = stood; stood = name;
     if (!before || !model || !own?.model || modelName({ ...own.model, variant: hostVariant(own.model.variant) }) === name) return;
-    void ctx.client.rpc(RelayRpc).pickedModel({ sessionID: id, model }, { location: own.location }).catch(() => undefined);
+    const tell = async (tries: number): Promise<void> => {
+      if (tries === 0 || stood !== name) return;
+      try { await ctx.client.rpc(RelayRpc).pickedModel({ sessionID: id, model }, { location: own.location }); } catch { setTimeout(() => void tell(tries - 1), 1000).unref(); }
+    };
+    void tell(10);
   };
   const timer = setInterval(() => { try { look(); } catch { /* the next look may work */ } }, LOOK_MS);
   timer.unref();   // the watch alone never keeps the app open
-  return () => clearInterval(timer);
+  return () => { clearInterval(timer); stood = ''; };
 }
 
 const tui: Plugin.Definition = {

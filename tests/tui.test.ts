@@ -56,7 +56,7 @@ const chat = (id: string, variant = 'default', agent = 'plan') => ({ agent, mode
 const LOOK_MS = 100, CALM = 10;
 /** The terminal part running, with the chat on p/plan and the box following it, and a clock that `look` moves by one look. */
 async function watched(t: TestContext, answer: () => Promise<unknown> = async () => ({})) {
-  t.mock.timers.enable({ apis: ['setInterval'] });
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
   const app = terminal(answer); app.chats.set('ses-1', chat('plan')); app.box.current = at('plan');
   const stop = await tui.setup(app.ctx as never), look = (times = 1) => { for (let n = 0; n < times; n++) t.mock.timers.tick(LOOK_MS); };
   look(CALM + 3);
@@ -99,14 +99,29 @@ test('the watch never keeps the terminal app open by itself', async () => {
   assert.equal(during, before);
 });
 
+const settled = () => new Promise(done => setImmediate(done));
+// 22 Dec 2026, seen in 2.3.0 and 2.5.1: OpenCode puts a folder away after about an hour without use. The first call loads it again but is refused, and the pick was lost.
+test('a pick that is refused is told again each second, ten times at most, and only while the box still shows it', async t => {
+  let refused = 2;
+  const app = await watched(t, async () => { if (refused-- > 0) throw new Error('RPC is unavailable: relay-opencode'); return {}; }), second = async (times = 1) => { for (let n = 0; n < times; n++) { app.look(10); await settled(); } };
+  app.box.current = at('big'); app.look(3); await settled();
+  assert.equal(app.picks.length, 1);
+  await second(); assert.equal(app.picks.length, 2);
+  await second(5); assert.deepEqual(app.picks, Array(3).fill(app.picks[0]));   // the third was taken
+  refused = Infinity; app.box.current = at('review'); await second(20);
+  assert.equal(app.picks.length, 13);
+  app.box.current = at('big'); app.look(3); await settled(); app.box.current = at('plan'); await second(5);   // Relay had placed the message meanwhile, and the box followed
+  assert.equal(app.picks.length, 14);
+});
+
 test('a failing call or a failing app never throws out of the watch, which ends when the part is unloaded', async t => {
   const app = await watched(t, async () => { throw new Error('RPC call failed'); });
   app.box.current = at('big'); app.look(3);
-  await new Promise(done => setImmediate(done));   // a rejection nobody handles would fail this test
+  await settled();   // a rejection nobody handles would fail this test
   const { get } = app.ctx.data.session; app.ctx.data.session.get = () => { throw new Error('not ready'); };
   app.box.current = at('review'); app.look(3); app.ctx.data.session.get = get;
   await app.stop?.();
-  app.box.current = at('exec'); app.look(5);
+  app.box.current = at('exec'); app.look(CALM + 5); await settled();
   assert.equal(app.picks.length, 1);
 });
 
