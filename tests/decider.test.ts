@@ -245,9 +245,9 @@ test('while the decider rests the backup is asked at once, and a backup that too
 test('it gives up after the time limit and ignores a late answer and a late failure', async () => {
   assert.equal(TIMEOUT_MS, 5000);
   let calls = 0;
-  const slow = { decisions: () => { const nth = ++calls; return new Promise((done, fail) => setTimeout(() => nth === 1 ? done(reply('execute', 0.99)) : fail(new Error('late')), 40)); } };
+  const slow = { decisions: () => { const nth = ++calls; return new Promise((done, fail) => setTimeout(() => nth === 1 ? done(reply('execute', 0.99)) : fail(new Error('late')), 300)); } };
   for (const _ of [1, 2]) { const a = await decide(slow, judge, chat, 10); assert.deepEqual([a.kind, (a as { reason: string }).reason], ['none', 'the decider took longer than 0.01 seconds']); }
-  await new Promise(done => setTimeout(done, 60));   // the late failure must not surface as an unhandled rejection
+  await new Promise(done => setTimeout(done, 350));   // the late failure must not surface as an unhandled rejection
 });
 
 const SIZE_CHOICES = [
