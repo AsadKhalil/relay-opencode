@@ -57,9 +57,10 @@ test('the panel says what is sent to the decider and to whom, with the limits th
   assert.deepEqual(request.input, [{ type: 'text', text: 'The person\'s message: "fix the test"\nBefore this message the chat was on an agent that can change files. Attached files: notes.txt (2 kB). Attached pictures: 2.' }]);
   assert.deepEqual(request.questions.map(question => question.name), ['mode', 'plan_line']);
   assert.deepEqual(request.questions[1].choices.map(choice => choice.description), ['deep design', 'quick questions', 'None of these fits clearly.']);
-  // With a reply, the one more line is the reply the sentence names.
+  // With a reply, the one more thing is the reply the sentence names; the message then also stands in the question, and what the agent can do is left out.
   const replied = buildDecisionRequest({ providerID: 'opencode', id: 'judge', variant: null }, { kind: 'chat', text: 'fix the test', agent: 'build', files: [], images: 0, lines: { plan: ['deep design', 'quick questions'] }, reply: 'Plan: one file.' });
-  assert.equal(replied.input[0].text.split('\n')[1], 'The end of the chat\'s last reply: "Plan: one file."');
+  assert.equal(replied.input[0].text, 'The end of the chat\'s last reply: "Plan: one file."\nAttached files: none. Attached pictures: 0.\nThe person\'s message: "fix the test"');
+  assert.match(replied.questions[0].instructions, /^The person's message is "fix the test"\. /);
 });
 
 test('under a list of several models, the panel says the first model is the default when no line fits', () => {

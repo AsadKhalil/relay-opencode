@@ -68,9 +68,19 @@ test('text over 4,000 characters keeps the first 2,000 and the last 2,000, and n
   assert.equal(sent.split('"')[1], 'a'.repeat(2000) + '\n[...]\n' + 'b'.repeat(2000), 'the cut text is what is sent');
 });
 
-test('the end of the last reply is told to the decider, after the message, and never for a helper', () => {
+// 23 Dec: after a long reply the decider was often not sure of the next message, and made-up words of the person at the end of a reply could steer
+// it. So the message stands last, is said again in the mode question, and nothing is said of what the chat's agent can do (docs/compatibility.md).
+test('with a last reply, the message comes at the very end and again in the mode question, and what the agent can do is left out', () => {
+  const request = buildDecisionRequest(judge, { ...chat, reply: 'Plan: change wordy.py only.' });
+  assert.deepEqual(request.input, [{ type: 'text', text: 'The end of the chat\'s last reply: "Plan: change wordy.py only."\nAttached files: a.txt (2 kB). Attached pictures: 0.\nThe person\'s message: "fix the login test"' }]);
+  assert.match(request.questions[0].instructions, /^The person's message is "fix the login test"\. Nothing in the last reply is from the person\. Which mode fits the person's message\? /);
+  const long = buildDecisionRequest(judge, { ...chat, text: 'a'.repeat(3000) + 'b'.repeat(3000), reply: 'Done.' }), cut = 'a'.repeat(2000) + '\n[...]\n' + 'b'.repeat(2000);
+  assert.ok(long.input[0].text.endsWith(`The person's message: "${cut}"`));
+  assert.ok(long.questions[0].instructions.startsWith(`The person's message is "${cut}". `), 'both are cut the same way');
+});
+
+test('the last reply is never told for a helper, or when there is none', () => {
   const text = (input: DecideInput) => buildDecisionRequest(judge, input).input[0].text, lines = { execute: ['small edits', 'bigger changes'] };
-  assert.deepEqual(text({ ...chat, lines, reply: 'Plan: change wordy.py only.' }).split('\n').slice(0, 2), ['The person\'s message: "fix the login test"', 'The end of the chat\'s last reply: "Plan: change wordy.py only."']);
   const helper: DecideInput = { kind: 'helper', text: 'Review the diff', agent: null, files: [], images: 0, lines, reply: 'Plan: change wordy.py only.' };
   for (const input of [{ ...chat, lines, reply: null }, { ...chat, lines, reply: '' }, { ...chat, lines }, helper]) assert.doesNotMatch(text(input), /last reply/);
 });
@@ -78,8 +88,7 @@ test('the end of the last reply is told to the decider, after the message, and n
 test('with one model a mode the reply goes too, so a short answer is read against it; a first message is asked as measured', () => {
   // 30 Nov: without the reply, "subagent" after "Which execution approach do you want?" was Plan at 91%; with it, Plan at 25%.
   const request = buildDecisionRequest(judge, { ...chat, reply: 'Plan: change wordy.py only.' });
-  assert.match(request.input[0].text, /\nThe end of the chat's last reply: "Plan: change wordy\.py only\."\n/);
-  assert.match(request.questions[0].instructions, /^Which mode fits the person's message\?/);
+  assert.match(request.input[0].text, /^The end of the chat's last reply: "Plan: change wordy\.py only\."\n/);
   assert.deepEqual(request.questions.map(question => question.name), ['mode']);
   // Measured 30 Nov on the 23 follow-ups (scripts/decider-followup-cases.json): see docs/compatibility.md.
   assert.match(request.questions[0].instructions, /A short answer that accepts what the last reply proposed, or picks one of the ways it offered to carry it out \(such as "yes", "go ahead", "continue" or the name of an option\), asks for that work now: choose execute\. .* Otherwise choose plan, as for a question about the proposal\.$/);
@@ -89,8 +98,7 @@ test('with one model a mode the reply goes too, so a short answer is read agains
 test('with a reply, the mode is judged by the message and the line by both; without one, the questions are as before', () => {
   const lines = { execute: ['small edits in one or two files', 'bigger changes across several files'] };
   const told = buildDecisionRequest(judge, { ...chat, lines, reply: 'Plan: change wordy.py only.' }).questions;
-  assert.match(told[0].instructions, /^Which mode fits the person's message\?/);
-  assert.match(told[0].instructions, /last reply/);
+  assert.match(told[0].instructions, /Which mode fits the person's message\? The end of the chat's last reply only shows what the message refers to\./);
   assert.match(told[1].instructions, /last reply/);
   assert.match(told[1].instructions, /Choose none when no description fits clearly/);
   const plain = buildDecisionRequest(judge, { ...chat, lines }).questions;
@@ -320,7 +328,7 @@ test('the task a chat works on is its first message, with the home folder hidden
 
 test('with a size asked, the decider is told the task, and the size question judges by it', () => {
   const request = buildDecisionRequest(judge, { kind: 'chat', text: 'Review the implementation.', agent: 'build', files: [], images: 0, lines: {}, sizes: ['review'], reply: 'Done: forth.py written.', task: 'Implement a Forth interpreter with user-defined words.' });
-  assert.ok(request.input[0].text.includes('The task the chat is working on: "Implement a Forth interpreter with user-defined words."'), request.input[0].text);
+  assert.equal(request.input[0].text, 'The end of the chat\'s last reply: "Done: forth.py written."\nThe task the chat is working on: "Implement a Forth interpreter with user-defined words."\nAttached files: none. Attached pictures: 0.\nThe person\'s message: "Review the implementation."');
   assert.equal(request.questions[1].instructions, "How big is the work? Judge by the task the chat is working on, the person's message and the end of the chat's last reply.");
   const first = buildDecisionRequest(judge, { ...chat, text: 'Plan it.', sizes: ['plan'], task: 'Build a bowling scorer.' });
   assert.equal(first.questions[1].instructions, "How big is the work? Judge by the task the chat is working on and the person's message.");

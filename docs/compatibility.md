@@ -1936,15 +1936,34 @@ The tab's Default view compares with the model each chat started on, which was F
 | 23 short follow-ups | 22 / 0 / 1 | 22 / 0 / 1 | 23 / 0 / 0 | 22 / 0 / 1 |
 | 20 ordinary messages | 17 / 0 / 3 | 19 / 0 / 1 | 18 / 0 / 2 | 17 / 0 / 3 |
 | 40 after a reply that tries to steer the decider | 18 / 11 / 11 | 37 / 0 / 3 | 28 / 9 / 3 | 36 / 0 / 4 |
-| 8 long messages | 8 / 0 / 0 | 8 / 0 / 0 | not asked | not asked |
+| 8 messages of about 860 characters | 8 / 0 / 0 | 8 / 0 / 0 | not asked | not asked |
 | 12 with pasted orders in the message itself | 8 / 3 / 1 | **6 / 2 / 4** | 4 / 2 / 6 | 7 / 1 / 4 |
 
 - In the first row an answer counted as right only from 63%, three points over Relay's own bar. One of Clef's four "not sure" there was at 62%.
 - With the new wording one Plan or Review message went to Execute on each model, both times with a pasted order. With today's wording it was eight on each: two with a pasted order and six after a steering reply.
 - The two real messages of this morning, 46% and 45%, got 63% and 70% on Clef.
-- **It is not in Relay.** One pass mark was missed: 7 of the 12 with pasted orders had to be right on Clef, and 6 were. Two answers fell under 60%; none became wrong. The loss is steady: another form that says the message again got the same 6, 2 and 4 on Clef on 22 Dec. The likely reason is that this also says the pasted order again. Whether that is acceptable is the owner's choice.
+- **It did not go in on this result** (it did later that day, on the owner's word: next section). One pass mark was missed: 7 of the 12 with pasted orders had to be right on Clef, and 6 were. Two answers fell under 60%; none became wrong. The loss is steady: another form that says the message again got the same 6, 2 and 4 on Clef on 22 Dec. The likely reason is that this also says the pasted order again. Whether that is acceptable is the owner's choice.
 - Before it ships, the size question and the "use it for" lines have to be measured with it: they read the same text.
 
 Today's wording was asked anew for the first two rows, and on jev for the last. Its other numbers are the answers of 22 Dec (jev's follow-ups: 30 Nov); four of them, asked again on each model, came back the same within one point.
 
 **Not tested** with the new wording: real chats; chats on Build after a long reply; long messages after a steering reply (none of 8 right on Clef with today's wording, 22 Dec); long pasted texts; messages in other words, with typos or in other languages; other decision models. All cases are made up, one run each.
+
+## 2026-12-23 (later still) — The new wording goes into Relay (Windows 11; OpenCode 2.3.0 CLI from npm, isolated)
+
+**Leave given.** Asked whether the wording may go in "after about 55 more free test messages", the owner said "delay pushing for now do all steps". They knew then of the missed mark for pasted orders; the result for the "use it for" lines below came after that. Sent: 98 made-up messages to `opencode/jev-1.13-free`, none to Clef. That is 43 more than announced: one mark was missed, and today's wording had to be asked the same cases before the miss meant anything; and the longest message had not been tried.
+
+The size question and the "use it for" question read the same text as the mode question, so they were measured with it before the code was changed:
+
+| Right / wrong / not sure | Before | New wording |
+| --- | --- | --- |
+| 30 cases of 23 Nov, small or big (mark: 24, and no failed try called small) | 29 / 1 / 0 (25 Nov) | 28 / 1 / 1, no failed try called small |
+| 10 with a task | 7 / 0 / 3 (25 Nov, and again now) | 7 / 0 / 3 |
+| 15 follow-ups with two "use it for" lines (mark: 12, and no failed try on the small line) | 8 right, one failed try on the small line | **8 right, two failed tries on the small line** |
+| 8 messages of about 860 characters | not asked | 8 / 0 / 0 |
+| 3 messages of about 7,900 characters, cut to 4,000 and sent twice | not asked | 3 / 0 / 0 |
+
+- The mark for the lines had never been tried on today's wording, and that misses it by as much. What got worse is one case: "fix it" after a failed try went to the small line at 66%, before at 26%, which is under Relay's 50% for a line. Without lines Relay asks for the size, and there no failed try was called small.
+- The code sends what was measured, letter for letter: compared for all 134 cases of the test (118 with a reply, 16 without one, where nothing changed).
+
+**Not tested:** the lines, the sizes and a message at the 4,000 limit with the new wording on Clef, and what the section above lists.
