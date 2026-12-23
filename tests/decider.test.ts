@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { backupAnswered, backupNote, buildDecisionRequest, capText, decide, deciderFailed, decideWithBackup, firstRequest, lastReply, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS, REST_MS, TIMEOUT_MS, withoutHome, type DecideInput, type DecisionsRequest, type FileFact, type Rests } from '../src/decider.js';
+import type { Prices } from '../src/relay-store.js';
 
 const judge = { providerID: 'd', id: 'judge', variant: null };
 const chat: DecideInput = { kind: 'chat', text: 'fix the login test', agent: 'plan', files: [{ name: 'a.txt', bytes: 2048 }], images: 0, lines: {} };
@@ -150,6 +151,24 @@ test('a readable answer becomes the mode, the confidence, the cost and the lines
   const full = await decide({ decisions: async () => ({ answers, cost: 0.000012 }) }, judge, { ...chat, lines });
   assert.deepEqual({ ...full, ms: 0 }, { kind: 'answer', mode: 'plan', confidence: 0.9, lines: { plan: { index: 1, confidence: 0.8 }, execute: { index: null, confidence: 0.7 }, review: { index: 2, confidence: 0.6 } }, costUsd: '0.000012', ms: 0 });
   assert.equal(((await decide({ decisions: async () => ({ answers: [choice('mode', 'plan', 0.9)] }) }, judge, chat)) as { costUsd: unknown }).costUsd, null, 'no cost reported is unknown, not zero');
+});
+
+test('an answer that names no cost is priced by its tokens as OpenCode lists the decider, and a list that fails or hangs never costs the answer', async () => {
+  const listed: Prices = { inputPerMillion: '0.24', outputPerMillion: '0', cacheReadPerMillion: null, cacheWritePerMillion: null }, asked: unknown[] = [];
+  const cost = async (extra: object, list: () => Promise<Prices | null> = async () => listed) => {
+    const answer = await decide({ decisions: async () => ({ answers: [choice('mode', 'plan', 0.9)], ...extra }), prices: decider => { asked.push(decider); return list(); } }, judge, chat);
+    return answer.kind === 'answer' ? answer.costUsd : answer.reason;
+  };
+  // Clef through Ollama Cloud, as OpenCode 2.5.1 hands it over (23 Dec 2026): the host names a cost only when the provider does.
+  assert.equal(await cost({ tokens: { input: 742, output: 0 } }), '0.00017808');
+  assert.deepEqual(asked, [judge]);
+  assert.equal(await cost({ tokens: { input: 742, output: 0 }, cost: 0 }), '0', 'a cost that the provider names counts as it is');
+  assert.equal(await cost({}), null, 'nothing to price');
+  assert.deepEqual(asked, [judge], 'the list is asked for only when it is needed');
+  assert.equal(await cost({ tokens: { input: 742, output: 10 } }, async () => ({ ...listed, outputPerMillion: null })), null, 'half a price is no price');
+  assert.equal(await cost({ tokens: { input: 742 } }, async () => null), null);
+  assert.equal(await cost({ tokens: { input: 742 } }, async () => { throw new Error('no list'); }), null);
+  assert.equal(await cost({ tokens: { input: 742 } }, () => new Promise(() => {})), null);
 });
 
 test('a line answer that cannot be used is left out, and the mode still counts', async () => {

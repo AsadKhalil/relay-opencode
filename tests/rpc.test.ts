@@ -186,6 +186,8 @@ test('testDecider asks the chosen decider once and reports what Relay would do',
   assert.deepEqual([fits(RelayRpc.methods.testDecider.output, unsure), fits(RelayRpc.methods.testDecider.output, silent)], [[], []]);
   await assert.rejects(one.testDecider({ text: '  ' }), { type: 'rejected', message: /sample message/i });
   assert.equal(host.requests.length, 3);
+  host.answer({ answers: [picked('mode', 'review', 0.97)], tokens: { input: 1000, output: 0 } });
+  assert.equal((await one.testDecider({ text: 'check my diff' })).costUsd, '0.00024', 'an answer that names no cost is priced as OpenCode lists the decider');
   assert.deepEqual((await one.getRelay({})).decisions, [], 'a try in the test box is not recorded');
 });
 

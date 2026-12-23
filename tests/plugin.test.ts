@@ -77,6 +77,17 @@ test('the switch hook as registered places a message in a chat whose switch is o
   assert.deepEqual(host.prompts, [], 'the hook never sends');
 });
 
+test('what a decision cost is recorded also when OpenCode gives only its tokens, through the hook as registered', async () => {
+  const records = new Map<string, unknown>([['relay/settings', { revision: 1, modes: { plan: [], execute: [], review: [{ providerID: 'p', id: 'm', variant: null, useFor: '' }] }, decider: { providerID: 'd', id: 'judge', variant: null } }], ['relay/on/ses-b', true]]), host = commandHost(records);
+  const chat = (await host.ctx.model.list()).data[0], judge = { ...chat, providerID: 'd', id: 'judge', cost: [{ input: 0.24, output: 0, cache: { read: 0.24, write: 0 } }] };
+  Object.assign(host.ctx.model, { list: async (input: { types?: string[] }) => ({ data: input.types?.includes('decision') ? [judge] : [chat] }) });
+  Object.assign(host.ctx.experimental.generate, { decisions: async () => ({ answers: [{ type: 'choice', name: 'mode', choice: 'review', probabilities: [], confidence: 0.95 }], tokens: { input: 742, output: 0 } }) });
+  await plugin.setup(host.ctx as never);
+  await host.sessionHooks.find(hook => hook.name === 'prompt')!.handler({ sessionID: 'ses-b', messageID: 'm2', delivery: 'steer', prompt: { text: 'Check the diff for mistakes.' } });
+  await new Promise(done => setTimeout(done, 20));   // the record is written after the hook returns
+  assert.deepEqual((records.get('relay/decisions') as any[]).map(item => [item.mode, item.costUsd]), [['review', '0.00017808']]);
+});
+
 test('a decider that ran out of time is not waited for again by the next message, through the hook as registered', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const records = new Map<string, unknown>([['relay/settings', { revision: 1, modes: { plan: [], execute: [], review: [{ providerID: 'p', id: 'm', variant: null, useFor: '' }] }, decider: { providerID: 'd', id: 'judge', variant: null } }], ['relay/on/ses-b', true]]), host = commandHost(records, { silent: true });

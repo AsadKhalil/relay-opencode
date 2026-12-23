@@ -1,5 +1,5 @@
-import { usdString } from './costs.js';
-import { modelName, modes, type Mode } from './relay-store.js';
+import { costOf, formatUsd, usdString } from './costs.js';
+import { modelName, modes, type Mode, type Prices } from './relay-store.js';
 import { brief, safeHead, MAX_LINES, type DeciderAnswer, type LineAnswer } from './router.js';
 import type { SizeAnswer } from './ranking.js';
 import type { ModelChoice } from './settings.js';
@@ -19,6 +19,8 @@ export const TIMEOUT_MS = 5000;
 export const REST_MS = 30_000;
 /** Until when each decider that took too long rests, by its name. One table for each running Relay. */
 export type Rests = Map<string, number>;
+/** How long the decider's listed price may hold a message up, once the decider has answered. */
+const PRICE_MS = 200;
 export const MAX_FILE_NAMES = 10;
 const MAX_NAME = 80;
 
@@ -27,7 +29,8 @@ export type FileFact = { name: string; bytes: number | null };
 /** `task` is the chat's first message (see `firstRequest`): told only with a size question, since a short follow-up says nothing of how hard the task is. */
 export type DecideInput = { kind: 'chat' | 'helper'; text: string; agent: string | null; files: readonly FileFact[]; images: number; lines: Partial<Record<Mode, readonly string[]>>; reply?: string | null; sizes?: readonly Mode[]; task?: string | null };
 export type DecisionsRequest = { model: { providerID: string; id: string; variant?: string }; input: { type: 'text'; text: string }[]; questions: { type: 'choice'; name: string; instructions: string; choices: { value: string; description: string }[] }[] };
-export type DecisionsHost = { decisions(request: DecisionsRequest): Promise<unknown> };
+/** `prices` is what OpenCode lists for a decider. The host names what an answer cost only when the provider does (2.5.1 and 2.6.7); Ollama does not. */
+export type DecisionsHost = { decisions(request: DecisionsRequest): Promise<unknown>; prices?(decider: ModelChoice): Promise<Prices | null> };
 
 /** The last `max` characters of `text`, never starting with half a two-unit character. */
 const endOf = (text: string, max: number) => { const tail = text.slice(-max); return /^[\uDC00-\uDFFF]/.test(tail) ? tail.slice(1) : tail; };
@@ -189,6 +192,13 @@ function read(result: unknown, input: DecideInput, ms: number): DeciderAnswer {
   return { kind: 'answer', mode: found, confidence: mode.confidence, lines, ...(asked.length ? { sizes } : {}), ms, costUsd: usdString((result as { cost?: unknown }).cost) };
 }
 
+/** What an answer's tokens cost at the listed prices, or null when either is not known. */
+function listedCost(tokens: { input?: unknown; output?: unknown }, prices: Prices | null): string | null {
+  const cost = (count: unknown, price: string | null = null) => count === 0 ? 0n : typeof count === 'number' && Number.isFinite(count) ? costOf(count, price) : null;
+  const input = cost(tokens.input, prices?.inputPerMillion), output = cost(tokens.output ?? 0, prices?.outputPerMillion);
+  return input === null || output === null ? null : formatUsd(input + output);
+}
+
 export const LATE = Symbol('late');
 /** What the work gives, or LATE when it takes longer than `ms`. Work that is given up on cannot be stopped; the race keeps a handler on it, so its late failure is not an unhandled rejection. */
 export async function within<T>(work: () => T | Promise<T>, ms: number): Promise<T | typeof LATE> {
@@ -215,7 +225,10 @@ export async function decide(host: DecisionsHost, decider: ModelChoice | null, i
     const result = await within(() => host.decisions(buildDecisionRequest(decider, input)), timeoutMs);
     if (result === LATE) { rests?.set(name, Date.now() + REST_MS); return { kind: 'none', reason: late, ms: Date.now() - started }; }
     rests?.delete(name);
-    return read(result, input, Date.now() - started);
+    const answer = read(result, input, Date.now() - started), tokens = (result as { tokens?: { input?: unknown; output?: unknown } } | null)?.tokens;
+    if (answer.kind !== 'answer' || answer.costUsd !== null || !tokens || !host.prices) return answer;
+    const prices = await within(() => host.prices!(decider), PRICE_MS).catch(() => null);
+    return { ...answer, costUsd: listedCost(tokens, prices === LATE ? null : prices) };
   } catch (error) {
     rests?.delete(name);
     return { kind: 'none', reason: `the decider gave no answer: ${brief(error)}`, ms: Date.now() - started };

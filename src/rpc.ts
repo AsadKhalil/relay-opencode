@@ -7,7 +7,7 @@ import { getRelaySettings, saveRelaySettings, recentDecisions, modelName, modes,
 import { candidates, checksStatus, describeError, linesFor, route, sizesFor } from './router.js';
 import { rank } from './ranking.js';
 import { factsOf, indexHint, pricesOf, readStored, standingsOf } from './standings.js';
-import { decide, LATE, within } from './decider.js';
+import { decide, LATE, within, type DecisionsHost } from './decider.js';
 import { INDEX_SOURCE, loadIndexTable } from './intelligence.js';
 import { AA_CREDIT, AA_SOURCE, getPriceKey, loadAaModels, setPriceKey } from './artificial-analysis.js';
 import { dayCounter, filterRecords, oldestRecord, priceFromList, pruneRecords, readRecords, summarize, usageQueryOf, type LogStore } from './usage-log.js';
@@ -16,6 +16,12 @@ import { notePick, standsOn, timingOf, turnOff, turnOn, type RelayDeps } from '.
 import type { ModelChoice } from './settings.js';
 
 const chatID = (input: unknown) => { const id = (input as { sessionID: string }).sessionID.trim(); if (!id) throw new Error('Name the chat'); return id; };
+
+/** The decision call, with the decider's price as OpenCode lists it: that is what is paid, so no public list is asked. */
+export const decisionsHost = (context: Pick<Plugin.Context, 'location' | 'model' | 'experimental'>): DecisionsHost => ({
+  decisions: request => context.experimental.generate.decisions(request as never),
+  prices: async decider => pricesOf(modelName(decider), await listProjectModels(context, 'decision'), { aa: [], table: new Map() }).prices,
+});
 
 /** The panel's and the pill's calls. Relay's settings are one set for every project; only the model lists come from this project's host. */
 export function registerRpc(context: Pick<Plugin.Context, 'rpc' | 'location' | 'model' | 'storage' | 'experimental' | 'session'>, options: { fetcher?: typeof fetch; now?: () => number; listMs?: number; left?: RelayDeps['left'] } = {}) {
@@ -127,7 +133,7 @@ export function registerRpc(context: Pick<Plugin.Context, 'rpc' | 'location' | '
       const [settings, models, stored] = await Promise.all([getRelaySettings(relayStore), listProjectModels(context), readStored(relayStore)]);
       // The same path as /relay with nothing attached and no chat: the lines or sizes asked about and the pick come from the router.
       const attachment = { needsImage: false, tokens: 0 }, standings = standingsOf(stored, models, modes.flatMap(mode => settings.modes[mode]));
-      const answer = await decide({ decisions: request => context.experimental.generate.decisions(request as never) }, settings.decider, { kind: 'chat', text, agent: null, files: [], images: 0, lines: linesFor(settings, models, attachment), sizes: sizesFor(settings, models, attachment, null, standings) });
+      const answer = await decide(decisionsHost(context), settings.decider, { kind: 'chat', text, agent: null, files: [], images: 0, lines: linesFor(settings, models, attachment), sizes: sizesFor(settings, models, attachment, null, standings) });
       const result = route(answer, settings, models, attachment, null, 'plan', standings);
       return { directory: context.location.directory, mode: result.mode, confidence: answer.kind === 'answer' ? answer.confidence : null, model: result.switch ? modelName(result.model) : null, fit: result.switch ? result.fit : null, ms: answer.ms, costUsd: answer.kind === 'answer' ? answer.costUsd : null, note: result.note };
     },
