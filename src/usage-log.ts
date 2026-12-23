@@ -26,12 +26,12 @@ const sources: readonly PriceSource[] = ['opencode', 'artificial-analysis', 'ope
  * One message and what its reply took. `at` is the message's own time. `kind` is `summary` for a finished compaction (its own request and the
  * rest of the reply it cut), `helper` in a chat that has a parent chat, else `chat`. `relay` is from the Relay record that names the message,
  * when Relay placed it or decided to leave it alone: its mode and note, the chat's model before it (`from`), the chat's start model, and what
- * the decider cost.
+ * the decider cost. `fresh` is what the reply's first request read new; null in a record from before 23 Dec 2026.
  */
 export type RelayPart = { mode: Mode | null; note: string | null; from: string | null; start: string | null; deciderUsd: string | null };
 export type UsageRecord = {
   at: string; sessionID: string; messageID: string; project: string; kind: UsageKind; agent: string | null; model: string | null;
-  requests: number; input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number;
+  requests: number; fresh: number | null; input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number;
   costByPrice: string | null; openCodeUsd: string | null; pricesFrom: PriceSource | null; relay: RelayPart | null;
 };
 export const LOG_PREFIX = 'relay/usage-log/', KEEP_DAYS = 90;
@@ -55,7 +55,7 @@ export function buildRecords(messages: unknown, chat: { sessionID: string; proje
     const placed = decisions.find(item => item.messageID === anchor.id);
     return [{
       at: new Date(anchor.created).toISOString(), sessionID: chat.sessionID, messageID: anchor.id, project: chat.project, kind: anchor.summary ? 'summary' : chat.helper ? 'helper' : 'chat',
-      agent: agentOf(messages, anchor.id), model: reply.model, requests: reply.requests, input: total.input, output: total.output, reasoning: total.reasoning,
+      agent: agentOf(messages, anchor.id), model: reply.model, requests: reply.requests, fresh: reply.fresh, input: total.input, output: total.output, reasoning: total.reasoning,
       cacheRead: total.cacheRead, cacheWrite: total.cacheWrite, costByPrice: priceTotal(total, reply.prices), openCodeUsd: total.costUsd, pricesFrom: reply.pricesFrom,
       relay: placed ? { mode: placed.mode, note: placed.note, from: placed.from, start: placed.start, deciderUsd: placed.costUsd } : null,
     } satisfies UsageRecord];
@@ -106,7 +106,7 @@ function readable(value: unknown): UsageRecord | null {
   const relay = item.relay as Partial<Record<keyof RelayPart, unknown>> | null | undefined;
   const [requests, input, output, reasoning, cacheRead, cacheWrite] = counts as number[];
   return {
-    at, sessionID, messageID, project, kind: item.kind as UsageKind, agent: text(item.agent), model: text(item.model), requests, input, output, reasoning, cacheRead, cacheWrite,
+    at, sessionID, messageID, project, kind: item.kind as UsageKind, agent: text(item.agent), model: text(item.model), requests, fresh: amount(item.fresh), input, output, reasoning, cacheRead, cacheWrite,
     costByPrice: storedUsd(item.costByPrice), openCodeUsd: storedUsd(item.openCodeUsd), pricesFrom: sources.includes(item.pricesFrom as PriceSource) ? item.pricesFrom as PriceSource : null,
     relay: relay && typeof relay === 'object' ? { mode: modes.includes(relay.mode as Mode) ? relay.mode as Mode : null, note: text(relay.note), from: text(relay.from), start: text(relay.start), deciderUsd: storedUsd(relay.deciderUsd) } : null,
   };

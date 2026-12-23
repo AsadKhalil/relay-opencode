@@ -33,14 +33,14 @@ function memoryStore(pageSize = 100) {
   return { data, store };
 }
 const record = (at: number, extra: Partial<UsageRecord> = {}): UsageRecord => ({
-  at: iso(at), sessionID: 'ses-1', messageID: `m${at}`, project: 'C:/work/app', kind: 'chat', agent: 'build', model: 'p/big', requests: 2, input: 100, output: 10, reasoning: 0,
+  at: iso(at), sessionID: 'ses-1', messageID: `m${at}`, project: 'C:/work/app', kind: 'chat', agent: 'build', model: 'p/big', requests: 2, fresh: null, input: 100, output: 10, reasoning: 0,
   cacheRead: 0, cacheWrite: 0, costByPrice: null, openCodeUsd: '0.02', pricesFrom: null, relay: null, ...extra,
 });
 
 test('a record holds the counts, the agent, the model and no text', () => {
   const [made, ...more] = buildRecords([user('m1', 1000), answer('a1', 1100, { input: 100, output: 10 }), answer('a2', 1200, { input: 50, output: 5 })], chat, noPrices, []);
   assert.equal(more.length, 0);
-  assert.deepEqual(made, { at: iso(1000), sessionID: 'ses-1', messageID: 'm1', project: 'C:/work/app', kind: 'chat', agent: 'build', model: 'p/big', requests: 2, input: 150, output: 15, reasoning: 0, cacheRead: 0, cacheWrite: 0, costByPrice: null, openCodeUsd: '0.02', pricesFrom: null, relay: null });
+  assert.deepEqual(made, { at: iso(1000), sessionID: 'ses-1', messageID: 'm1', project: 'C:/work/app', kind: 'chat', agent: 'build', model: 'p/big', requests: 2, fresh: 100, input: 150, output: 15, reasoning: 0, cacheRead: 0, cacheWrite: 0, costByPrice: null, openCodeUsd: '0.02', pricesFrom: null, relay: null });
   assert.equal(JSON.stringify(made).includes('never read'), false);
 });
 
@@ -275,10 +275,11 @@ test('a record kept with no price is priced when read: from the lists for a logi
   assert.deepEqual([fromAa.costByPrice, fromAa.pricesFrom], ['3.2', 'artificial-analysis']);
 });
 
-test("a record kept before this version reads from, start and the decider's cost as null", async () => {
-  const { data, store } = memoryStore(), old = { ...record(1000), relay: { mode: 'plan', note: null } };
-  data.set(logKey(old), old);
-  const [read] = await readRecords(store, iso(0), iso(2000));
+test("a record kept before this version reads from, start, the decider's cost and what its first request read new as null", async () => {
+  const { data, store } = memoryStore(), old = { ...record(1000), fresh: undefined, relay: { mode: 'plan', note: null } }, now = record(2000, { fresh: 70 });
+  data.set(logKey(old), old); data.set(logKey(now), now);
+  const [read, kept] = await readRecords(store, iso(0), iso(2000));
+  assert.deepEqual([read.fresh, kept.fresh], [null, 70]);
   assert.deepEqual(read.relay, { mode: 'plan', note: null, from: null, start: null, deciderUsd: null });
 });
 

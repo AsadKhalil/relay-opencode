@@ -11,12 +11,12 @@ const price = (input: string, output: string, read: string, write: string): Pric
 const PRICES: Record<string, Prices> = { 'p/big': price('4', '20', '0.2', '5'), 'p/cheap': price('2', '10', '0.1', '2.5'), 'p/plan': price('10', '30', '1', '12.5') };
 const priceOf = (model: string) => PRICES[model] ?? null;
 const dayOf = (at: string) => at.slice(0, 10);
-type Tokens = Partial<Pick<UsageRecord, 'input' | 'output' | 'reasoning' | 'cacheRead' | 'cacheWrite'>>;
+type Tokens = Partial<Pick<UsageRecord, 'fresh' | 'input' | 'output' | 'reasoning' | 'cacheRead' | 'cacheWrite'>>;
 let seq = 0;
 function rec(at: string, sessionID: string, model: string, tokens: Tokens, relay?: Partial<RelayPart>): UsageRecord {
-  const counts = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, ...tokens };
+  const { fresh = null, ...given } = tokens, counts = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, ...given };
   return {
-    at, sessionID, messageID: `m${seq++}`, project: '/repo', kind: 'chat', agent: 'build', model, requests: 1, ...counts,
+    at, sessionID, messageID: `m${seq++}`, project: '/repo', kind: 'chat', agent: 'build', model, requests: 1, fresh, ...counts,
     costByPrice: priceTotal(counts, priceOf(model)), openCodeUsd: null, pricesFrom: priceOf(model) ? 'opencode' : null,
     relay: relay ? { mode: 'execute', note: null, from: null, start: null, deciderUsd: null, ...relay } : null,
   };
@@ -54,6 +54,17 @@ test("a switch's cache writes and input, up to the last prompt, count as cache r
   ]).default;
   // r1 $0.04 stays; r2 is 10,000 cache reads at p/big = $0.002.
   assert.equal(view.without, '0.042');
+});
+
+test('what the later requests of a switched reply read new is new on the other side too', () => {
+  // Four requests on p/big read 10,000 tokens again and again, so its sums are four times the size of its last prompt.
+  const chat = (fresh: number | null) => sums([
+    rec('2026-11-20T10:00:00.000Z', 'ses-1', 'p/big', { input: 10_000, cacheRead: 30_000 }),
+    rec('2026-11-20T11:00:00.000Z', 'ses-1', 'p/cheap', { input: 14_000, cacheRead: 10_000, fresh }, { from: 'p/big', start: 'p/big' }),
+  ]).default.without;
+  // r1 $0.046 stays. r2 at p/big: the chat's 10,000 from its cache, and the 4,000 that r2's own work added at the full price: $0.004 + $0.016.
+  assert.equal(chat(10_000), '0.066');
+  assert.equal(chat(null), '0.0508', 'a record from before this version is worked out as it was');
 });
 
 test('older history: a model change under a Relay part is a switch, and the last reply before Relay is the default', () => {

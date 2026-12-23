@@ -41,8 +41,9 @@ function factsOf(all: readonly UsageRecord[]): Map<string, Fact> {
         && (relay.from !== null ? record.model !== relay.from : previous !== null && record.model !== previous.model);
       compared ||= switched || relay?.start != null;
       // shortcut: the model the chat stayed on is taken to have kept its cache; a long pause before a switch would have lost it, which makes the saving look smaller than it was.
+      // Only the reply's first request reads the chat again: what the later ones read new is the reply's own work, new on any model. An older record has only the sums.
       const moved = chat && previous !== null && record.model !== previous.model;
-      const shift = moved ? Math.min(record.input + record.cacheWrite, previous!.input + previous!.cacheRead + previous!.cacheWrite) : 0;
+      const shift = moved ? Math.min(record.fresh ?? record.input + record.cacheWrite, previous!.input + previous!.cacheRead + previous!.cacheWrite) : 0;
       facts.set(idOf(record), { switched, compared, shift, start });
       if (chat) previous = record;
     }
