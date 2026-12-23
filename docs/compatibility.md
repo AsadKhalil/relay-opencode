@@ -1889,4 +1889,4 @@ The tab's Default view compares with the model each chat started on, which was F
 
 **About 22 Dec.** One real chat of that day read the test's own `opencode.json`, which lay in the project folder and held the path of the Relay build, with the name of the PC's user in it. So that path very likely went to Ollama Cloud once. The configuration of a test with a real provider now lies outside the project.
 
-**Not tested:** Desktop; macOS and Linux; other providers; chats longer than about 51,000 tokens; a real chat with the second fix and with the rule for $0 (tests and kept counts only).
+**Not tested:** Desktop; macOS and Linux; other providers; chats longer than about 51,000 tokens; a real chat with the second fix and with the rule for $0 (tests and kept counts only); the price look-up on a host with many providers (the times above come from one provider and a clock with steps of 0.1 s).

@@ -48,7 +48,7 @@ Details are in the [compatibility findings](compatibility.md) and the [change lo
 - **Relay switching in the usage tab** is an estimate:
   - It does not check whether a cache would have run out before a move.
   - It looks a little low. For the DeepSeek test project of 23 Dec 2026 it gives 17% saved against the Plan model, where counting request by request gives 21% (4 points or less in each chat; worked out from the kept counts).
-  - Replies kept before 23 Dec 2026 have an older estimate, which can be wrong both ways: for a chat of three messages in that project it said 18% saved, where the moves cost 9% more.
+  - Replies kept before this version have an older estimate, which can be wrong both ways: for a chat of three messages in that project it said 18% saved, where the moves cost 9% more.
   - It does not count the decisions Relay makes for helpers.
   - The Plan view uses your Plan model as it is set now, for the whole range.
   - A chat from before this version can lack a default model, so the Default view leaves it out and counts it.
