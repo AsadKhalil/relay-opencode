@@ -38,7 +38,7 @@ The **Relay switching** plate in the Relay usage tab puts a number on Relay's mo
 
 - **Saved** is the cost without switching less what was spent. Spent includes what Relay's decisions cost, so a free decider adds nothing and a paid one comes off the saving.
 - It counts cost only. Whether the other model would have answered as well is what the bench runs measure, not this plate.
-- On a move, the tokens the chat had already sent are priced as cache reads on the other side, since the model it stayed on would have kept its cache. Relay does not check whether that cache would have run out first, so after a long pause the saving looks smaller than it was.
+- On a move, the tokens the chat had already sent are priced as cache reads on the other side, since the model it stayed on would have kept its cache. So are the tokens of a cache that the provider lost by itself within five minutes. Relay does not check whether that cache would have run out first, so after a long pause the saving looks smaller than it was.
 - Replies through a subscription login (the Claude login, Codex) list no price, so they are priced at public per-token prices: Artificial Analysis's with a saved key, else OpenRouter's. On a subscription that estimates what the plan was used for, not a bill.
 
 The limits of this check are in [known limits](status.md#known-limits).

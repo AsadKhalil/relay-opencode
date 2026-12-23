@@ -11,7 +11,7 @@
 
 <sub>The Relay panel with sample settings and sample Recent choices (26 Nov 2026). The models, prices and index numbers are shaped like what OpenCode and the public lists showed that day.</sub>
 
-> Relay is early. It is built for OpenCode 2.3 and runs in OpenCode Desktop 2.4.1 on Windows. See [what has been tested](docs/status.md).
+> Relay is early. It is built for OpenCode 2.3 to 2.5 and runs in OpenCode Desktop on Windows. On OpenCode 2.6 its side panel, where you choose your models, does not load yet. See [what has been tested](docs/status.md).
 
 ## Why use it
 
@@ -23,7 +23,7 @@
 
 ## Install
 
-You need OpenCode 2.3 or newer: OpenCode Desktop or the terminal app.
+You need OpenCode 2.3, 2.4 or 2.5: OpenCode Desktop or the terminal app. On 2.6 you can't choose models yet ([known limits](docs/status.md#known-limits)).
 
 1. Run:
 
@@ -63,7 +63,7 @@ Follow these steps in order. Stop and ask the user when a step says so. Never pr
    - Desktop's own CLI, which works like the `opencode` command: on Windows `%APPDATA%\ai.opencode.desktop\cli\<version>-x64\opencode-cli.exe` (take the folder with the highest version).
    - OpenCode's folders: `~/.config/opencode` or `~/.local/share/opencode` (on Windows under `%USERPROFILE%`). They mean OpenCode has run on this machine.
 
-   Any one of these is enough: go on. With no CLI you add Relay by hand in step 5, which needs no CLI. If a version you found is below 2.3.0 (from `--version`, or the name of Desktop's CLI folder), stop and ask the user to update OpenCode. If you found none of them, stop and ask the user to install OpenCode 2.3 or newer from https://opencode.ai.
+   Any one of these is enough: go on. With no CLI you add Relay by hand in step 5, which needs no CLI. If a version you found is below 2.3.0 (from `--version`, or the name of Desktop's CLI folder), stop and ask the user to update OpenCode. If it is 2.6.0 or newer, stop and tell the user that Relay's side panel does not load there yet, so they could not choose models. If you found none of them, stop and tell the user that Relay needs OpenCode 2.3, 2.4 or 2.5 (https://opencode.ai).
 2. **Use `latest`.** Install `relay-opencode@latest`, not a fixed version such as `relay-opencode@0.2.3`: OpenCode updates only a plugin that is not fixed to a version, so only then does the **Update Relay** button in Relay's panel work. Below, `<version>` is `latest`.
 3. **Find the config file.** The global config folder is `~/.config/opencode` (Windows: `%USERPROFILE%\.config\opencode`), or `$XDG_CONFIG_HOME/opencode` when that variable is set. Use `opencode.jsonc` if it exists there, else `opencode.json`. Never create a second config file next to an existing one. If neither exists, create `opencode.json` with the content `{}` and skip step 4.
 4. **Look, then back it up.** Read the `plugins` list of the config file.

@@ -1827,5 +1827,66 @@ The real terminal app ran on an isolated server with scratch folders for everyth
 
   The last one is Execute work. It stayed as designed for an answer under 60%, and the model asked back, in German, which test tool to use.
 - **Not Relay's.** OpenCode's free `deepseek-v4.1-flash-free` was refused with "Free usage limit reached", and the app opened a dialog that took what was typed next.
+- **Found on 23 Dec:** one of these chats read the test's own configuration file, so a path with the name of the PC's user very likely went to Ollama Cloud (see 2026-12-23).
 
 **Not tested:** Desktop; other providers; a mode with several models, so no cost check ran with a real price; chats longer than about 11,000 tokens.
+
+## 2026-12-23 — A new test project in the terminal app, placed by Clef; and OpenCode 2.6 (Windows 11; OpenCode CLI 2.5.1, 2.6.6 and 2.6.7, isolated; Ollama Cloud)
+
+**Leave given.** "please test on opencode cli create test project. 3: use ollama api already added and decider on your choice".
+
+**OpenCode 2.6 does not load Relay's side panel.** The 2.6.6 and 2.6.7 CLIs log `legacy Electron .cjs GUI bundle is no longer supported; migrate to Psychoscript plugin.toml` for `relay-opencode`, and list only `server` and `tui` as its features (2.5.1 also lists `gui`). The release notes of 2.6.0 announce it: existing GUI plugins "will need an update (`server` and `tui` entrypoints keep working)", and no further change of the plugin runtime is planned. So there is no panel, no pill and no usage tab, and no place to choose models. The rest of Relay works on 2.6.7: with mock models the host smoke passed with the final code (d43ddfc, 23 observations, the same as on 2.5.1 and 2.3.0), and the terminal app, with the code of d191809, did the same as on 2.5.1 with quick second messages, a model and an effort picked by hand, a folder put away, the notices, and `/relay` sent while a reply runs. Desktop 2.6 was not tried; the release notes say the same of it.
+
+**How the real chats ran.** The real terminal app, on an isolated server with scratch folders for everything, in a root outside the profile. The project was a new small command-line program that adds up expenses from a CSV file. Plan and Review were on `deepseek-v4-pro`, Execute on `deepseek-v4.1-flash`, the decider was `ollama-cloud/clef:27b`, with no backup. The right kind of work was written down for each message before its run. A gate between OpenCode and Ollama counted every request, and would have stopped one that held the key or the names of the PC's user: it stopped none of 125. The key was read as on 22 Dec, and found in none of the 399 files written meanwhile.
+
+| Part | Messages with a clear kind of work | Right | Not sure, the chat stayed | Wrong |
+| --- | --- | --- | --- | --- |
+| A: a new chat, 2.5.1 | 11 | 11 | 0 | 0 |
+| B: the same chat after an update to 2.6.7 | 5 | 3 | 2 | 0 |
+| C: a new chat, 2.6.7; Flash and Pro both in Execute, no lines | 5 | 4 | 1 | 0 |
+| D: a new chat, 2.6.7; the same two with "use it for" lines | 3 | 3 | 0 | 0 |
+
+- All 27 messages arrived once and unchanged. No Plan or Review message changed a file. A review by a helper went to the Review model (92%). The program's own 17 tests pass.
+- The 27 decisions took 428 ms in the middle and 640 ms at most, and cost $0.0036.
+- **Costs.** The replies came to $0.176801222 in Relay's usage tab, in OpenCode's own costs and counted from the tokens. The same tokens all on Pro would have cost $0.2256, all on Flash $0.0575.
+- **The update** kept the settings, the switch and the records. Both models then read the whole chat new once, about 34,000 tokens each.
+- **No index, no choice by size.** OpenRouter lists `deepseek-v4.1-flash` only with a date in its name, so Relay has no index for it. In part C each Execute message went to the first model of the list, also a change across seven files, and the record said why. With lines (part D) the big change went to Pro and both small ones to Flash.
+- **The cost check.** It takes a request to read 1,500 new tokens and write 500. Over 91 requests the mean was 946 and 690, which comes to the same money here, and the median 547 and 314. A message on Execute took 3 requests in the middle and 5 on average, where the check takes 6 until it has records. In part D the move from Pro to Flash for two small edits, in a chat of 15,000 tokens, cost $0.002 more than staying; the next point says why.
+- **Flash's cache missed 4 times** on Ollama, wholly or in part, within seconds of its last request and with no move in between (Pro's never did). One of the four was the whole loss in part D.
+
+**A chat can get stuck on Plan.** In part B two plain requests were not sure ("Add a short comment above the function …", 46%, and "Add a test for a file with a blank line at the end.", 45%). The chat was on Plan, so the model answered that it cannot change files in Plan mode, and the decider was shown such an answer with the next message. The second request was asked again in other forms, one request each; the first choice was Execute every time:
+
+| What the decider was shown | Sure |
+| --- | --- |
+| as sent | 45% |
+| without the sentence about Plan mode in the last reply | 58% |
+| without the line that names the chat's agent | 64% |
+| with the chat on Build | 63% |
+| with no last reply | 87% |
+| in the candidate wording of 22 Dec (the reply first, the message last and said again in the question) | 64% |
+
+The first request got 63% in that wording. Nothing was changed for this: the wording has not had its full measurement.
+
+What a person can do was tried in the terminal app with mock models and a decider that stays at 50%, on 2.5.1, 2.3.0 and 2.6.7, with the same result. After shift+tab the same message ran on Build, on the model that the message box shows for Build, and Relay stayed on: the next clear change went to the Execute model. Sent with `/relay` again, the message put the chat back on Plan.
+
+**The 60% bar stays.** Counted over the answers kept on 22 Dec, nothing sent: all 438 ordinary messages at 60% or more were right (Clef 109, `opencode/jev-1.13-free` 329). Below it, Clef's first choice was right in 9 of 9 and jev's in 21 of 30; of jev's six for Execute, five were Plan messages.
+
+**Two faults found and fixed:**
+
+- What a decision cost was not recorded. OpenCode names a cost only when the provider does, and Ollama does not. Relay now prices the answer's tokens as OpenCode lists the decider. Parts C and D ran with it: the five decisions of part C came to $0.00058608 in the tab, the same as at the gate. The look-up of the price held nothing up that could be seen: from the decision's answer to the chat's request it took 0.07 s on average with it (8 messages) and 0.08 s without (19). A decider listed at $0 for both stays without a cost, because that can mean "not listed".
+- "Without switching" in the usage tab could be wrong both ways. It priced everything a moved reply read new as cached, also what the reply itself had added; and when the provider lost the cache of the model a chat was on, it took the other model's cache as lost too. A record now keeps how much of the chat its reply read again.
+
+The saving against the Plan model, `deepseek-v4-pro`, worked out by Relay's code from the kept counts. The old code gives what the real tab showed to the last digit ($0.230165628 without switching). "Request by request" takes Pro to have had the whole chat in its cache except what each request added.
+
+| Chat | Old | Now | Request by request |
+| --- | --- | --- | --- |
+| A and B | -4% | 3% | 7% |
+| C | 74% | 66% | 69% |
+| D | 18% | -10% | -9% |
+| All, with the helper's chat | 23% | 17% | 21% |
+
+The tab's Default view compares with the model each chat started on, which was Flash, the cheapest, for A, B and D. There the project cost more than without switching: 52% more as the real tab said, 73% now. That is the price of planning and reviewing on Pro.
+
+**About 22 Dec.** One real chat of that day read the test's own `opencode.json`, which lay in the project folder and held the path of the Relay build, with the name of the PC's user in it. So that path very likely went to Ollama Cloud once. The configuration of a test with a real provider now lies outside the project.
+
+**Not tested:** Desktop; macOS and Linux; other providers; chats longer than about 51,000 tokens; a real chat with the second fix and with the rule for $0 (tests and kept counts only).
