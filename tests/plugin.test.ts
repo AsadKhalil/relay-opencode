@@ -77,7 +77,7 @@ test('the switch hook as registered places a message in a chat whose switch is o
   assert.deepEqual(host.prompts, [], 'the hook never sends');
 });
 
-test('what a decision cost is recorded also when OpenCode gives only its tokens, through the hook as registered', async () => {
+test('what a decision cost is recorded also when OpenCode gives only its tokens, through the hook as registered; $0 for both can mean not listed', async () => {
   const records = new Map<string, unknown>([['relay/settings', { revision: 1, modes: { plan: [], execute: [], review: [{ providerID: 'p', id: 'm', variant: null, useFor: '' }] }, decider: { providerID: 'd', id: 'judge', variant: null } }], ['relay/on/ses-b', true]]), host = commandHost(records);
   const chat = (await host.ctx.model.list()).data[0], judge = { ...chat, providerID: 'd', id: 'judge', cost: [{ input: 0.24, output: 0, cache: { read: 0.24, write: 0 } }] };
   Object.assign(host.ctx.model, { list: async (input: { types?: string[] }) => ({ data: input.types?.includes('decision') ? [judge] : [chat] }) });
@@ -86,6 +86,13 @@ test('what a decision cost is recorded also when OpenCode gives only its tokens,
   await host.sessionHooks.find(hook => hook.name === 'prompt')!.handler({ sessionID: 'ses-b', messageID: 'm2', delivery: 'steer', prompt: { text: 'Check the diff for mistakes.' } });
   await new Promise(done => setTimeout(done, 20));   // the record is written after the hook returns
   assert.deepEqual((records.get('relay/decisions') as any[]).map(item => [item.mode, item.costUsd]), [['review', '0.00017808']]);
+  judge.cost = [{ input: 0, output: 0, cache: { read: 0, write: 0 } }];
+  await host.sessionHooks.find(hook => hook.name === 'prompt')!.handler({ sessionID: 'ses-b', messageID: 'm3', delivery: 'steer', prompt: { text: 'Check the tests for mistakes.' } });
+  await new Promise(done => setTimeout(done, 20));
+  Object.assign(judge, { name: 'Judge Free' });
+  await host.sessionHooks.find(hook => hook.name === 'prompt')!.handler({ sessionID: 'ses-b', messageID: 'm4', delivery: 'steer', prompt: { text: 'Check the docs for mistakes.' } });
+  await new Promise(done => setTimeout(done, 20));
+  assert.deepEqual((records.get('relay/decisions') as any[]).map(item => [item.messageID, item.costUsd]), [['m2', '0.00017808'], ['m3', null], ['m4', '0']], 'free by its name is $0');
 });
 
 test('a decider that ran out of time is not waited for again by the next message, through the hook as registered', async t => {

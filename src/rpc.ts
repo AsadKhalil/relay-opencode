@@ -6,6 +6,7 @@ import { listProjectModels } from './inventory.js';
 import { getRelaySettings, saveRelaySettings, recentDecisions, modelName, modes, chatSwitch, getUsage, type Mode, type RelaySettings, type RelayStore } from './relay-store.js';
 import { candidates, checksStatus, describeError, linesFor, route, sizesFor } from './router.js';
 import { rank } from './ranking.js';
+import { listedPrice } from './chat-facts.js';
 import { factsOf, indexHint, pricesOf, readStored, standingsOf } from './standings.js';
 import { decide, LATE, within, type DecisionsHost } from './decider.js';
 import { INDEX_SOURCE, loadIndexTable } from './intelligence.js';
@@ -20,7 +21,10 @@ const chatID = (input: unknown) => { const id = (input as { sessionID: string })
 /** The decision call, with the decider's price as OpenCode lists it: that is what is paid, so no public list is asked. */
 export const decisionsHost = (context: Pick<Plugin.Context, 'location' | 'model' | 'experimental'>): DecisionsHost => ({
   decisions: request => context.experimental.generate.decisions(request as never),
-  prices: async decider => pricesOf(modelName(decider), await listProjectModels(context, 'decision'), { aa: [], table: new Map() }).prices,
+  prices: async decider => {
+    const { prices, pricesFrom } = pricesOf(modelName(decider), await listProjectModels(context, 'decision'), { aa: [], table: new Map() });
+    return prices && (pricesFrom === 'free' || listedPrice(prices)) ? prices : null;
+  },
 });
 
 /** The panel's and the pill's calls. Relay's settings are one set for every project; only the model lists come from this project's host. */
