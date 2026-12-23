@@ -2,7 +2,7 @@ import { aaPricesFor, type AaModel } from './artificial-analysis.js';
 import { formatUsd, parseUsd, pricesAt, usdString } from './costs.js';
 import type { ListedModel } from './inventory.js';
 import { hostVariant, modelName, type Prices, type Reply } from './relay-store.js';
-import type { ChatFacts } from './router.js';
+import { CACHE_MS, type ChatFacts } from './router.js';
 
 // What Relay reads from a chat's own messages, as `session.context` gives them (OpenCode 2.3.0, seen on an isolated host on 18 Nov 2026).
 // No model is asked, and no text of a message is read. The messages come from the host, so every field is checked before it is used.
@@ -79,8 +79,32 @@ export function replyOf(messages: unknown, messageID: string, models: readonly (
     prices: own ?? lent ?? prices, pricesFrom: own ? 'opencode' : lent ? 'artificial-analysis' : null,
   };
 }
+/**
+ * How much of what a reply read new the chat already held, so that a model the chat had stayed on would have read it from its cache. Where the
+ * model changed, that is the chat as the request before had read it. On one model it is what the provider's cache lost by itself, and nothing
+ * once a cache's life has passed, because the other model would have lost its cache too. A summary, and what follows one, is new to every model.
+ */
+// shortcut: two models can count the same text differently, so after a move all that the first request read new counts, the new message too; that makes a saving look smaller.
+export function readAgain(messages: unknown, messageID: string): number {
+  const all = list(messages), found = answersTo(all, messageID);
+  if (!found || isSummary(found.anchor)) return 0;
+  const earlier = all.slice(0, all.indexOf(found.anchor)), start = earlier.map(isSummary).lastIndexOf(true) + 1;
+  let before = earlier.slice(start).filter(message => counts(message)).at(-1), again = 0;
+  for (const answer of found.answers) {
+    const read = counts(answer), held = before && counts(before);
+    if (!read) continue;
+    if (before && held) {
+      const size = held.fresh + held.cached, grown = Math.max(0, read.fresh + read.cached - size);
+      const same = answer.model?.providerID === before.model?.providerID && answer.model?.id === before.model?.id;
+      if (!same) again += Math.min(read.fresh, size);
+      else if (Number(answer.time?.created) - Number(before.time?.created) < CACHE_MS) again += Math.max(0, read.fresh - grown);
+    }
+    before = answer;
+  }
+  return again;
+}
 /** Whether OpenCode lists a price: $0 for both input and output can mean "not listed". */
-const listedPrice = (prices: Prices) => [prices.inputPerMillion, prices.outputPerMillion].some(price => price !== null && price !== '0');
+export const listedPrice = (prices: Prices) => [prices.inputPerMillion, prices.outputPerMillion].some(price => price !== null && price !== '0');
 
 /**
  * The chat's size (what its latest finished answer read and wrote) and each model's latest finished answer, newest first. A finished

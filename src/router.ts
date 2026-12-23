@@ -142,7 +142,7 @@ export function sizesFor(settings: Pick<RelaySettings, 'modes'>, models: readonl
 // Stay or go: a step down to a cheaper model is made only when it pays. Arithmetic only, on whole numbers; no model is asked. The method
 // and its worked examples are in docs/research/2026-11-17-relay-cost-and-model-choice.md (section 4.2). Nothing in it has been measured.
 // shortcut: a cache lives five minutes (OpenCode's default) unless OpenCode lists a cache time for the model. Cache warming is not read: a warmed cache is taken to end at its ttl.
-const CACHE_MS = 5 * 60_000;
+export const CACHE_MS = 5 * 60_000;
 const lifeOf = (model: RoutableModel | undefined) => model?.cacheMs ?? CACHE_MS;
 // shortcut: each coming request is taken to read 1,500 new tokens and write 500, and a line with fewer than three records to take 6 requests, until Relay's records give real averages.
 const NEW_IN = 1500n, NEW_OUT = 500n, USUAL_REQUESTS = 6;

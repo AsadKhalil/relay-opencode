@@ -19,7 +19,7 @@ export type SwitchingView = {
 export type Switching = { default: SwitchingView; plan: SwitchingView | null };
 
 /** What each record of the range is, worked out once from every record so a filter never changes it. */
-type Fact = { switched: boolean; compared: boolean; shift: number; start: string | null };
+type Fact = { switched: boolean; compared: boolean; moved: boolean; shift: number; start: string | null };
 /** A record by its chat and message, so a copy of it (a priced one, say) finds its facts too. */
 const idOf = (record: UsageRecord) => `${record.sessionID}/${record.messageID}`;
 const byTime = (a: UsageRecord, b: UsageRecord) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0;
@@ -41,10 +41,10 @@ function factsOf(all: readonly UsageRecord[]): Map<string, Fact> {
         && (relay.from !== null ? record.model !== relay.from : previous !== null && record.model !== previous.model);
       compared ||= switched || relay?.start != null;
       // shortcut: the model the chat stayed on is taken to have kept its cache; a long pause before a switch would have lost it, which makes the saving look smaller than it was.
-      // Only the reply's first request reads the chat again: what the later ones read new is the reply's own work, new on any model. An older record has only the sums.
+      // A record from before 23 Dec 2026 does not say what its reply read again: everything new after a move is taken, up to the sums of the reply before.
       const moved = chat && previous !== null && record.model !== previous.model;
-      const shift = moved ? Math.min(record.fresh ?? record.input + record.cacheWrite, previous!.input + previous!.cacheRead + previous!.cacheWrite) : 0;
-      facts.set(idOf(record), { switched, compared, shift, start });
+      const shift = !chat ? 0 : record.again ?? (moved ? Math.min(record.input + record.cacheWrite, previous!.input + previous!.cacheRead + previous!.cacheWrite) : 0);
+      facts.set(idOf(record), { switched, compared, moved, shift, start });
       if (chat) previous = record;
     }
   }
@@ -86,7 +86,8 @@ export function switchingOf(all: readonly UsageRecord[], kept: readonly UsageRec
         if (against === null) notCompared.add(record.sessionID);
         else {
           chats.add(record.sessionID);
-          const listed = priceOf(against), there = cost === null || listed === null ? null : costAt(record, listed, fact.shift);
+          // On the compared model itself, with no move before it, the reply is what it would have been, a lost cache included.
+          const listed = priceOf(against), there = cost === null || listed === null ? null : costAt(record, listed, record.model === against && !fact.moved ? 0 : fact.shift);
           if (there === null) leftOut++; else other = parseUsd(there);
         }
       }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentOf, chatFacts, newestAnchors, replyOf } from '../src/chat-facts.js';
+import { agentOf, chatFacts, newestAnchors, readAgain, replyOf } from '../src/chat-facts.js';
 
 // Messages shaped as OpenCode 2.3.0 gives them from `session.context` (read on an isolated host with a mock model, 18 Nov 2026).
 const user = (id: string, created: number) => ({ id, type: 'user', time: { created }, text: 'never read' });
@@ -115,6 +115,31 @@ test("a summary's reply is its own request and the answers after it, up to the n
   assert.equal(reply?.model, 'p/big');
   assert.equal(replyOf(compactedChat, 'm2')?.total?.input, 200, "a person's message reads as before");
   assert.equal(replyOf([...compactedChat, summary('c2', 5000, 'pending')], 'c2'), null, 'a compaction still running anchors nothing');
+});
+
+test('after a move a reply reads the chat again, and only that much: what its own work adds is new on any model', () => {
+  const messages = [user('m1', 1000), answer('a1', 'big', 1047, { input: 10_000 }), user('m2', 3000), answer('a2', 'small', 3020, { input: 10_500 }), answer('a3', 'small', 4000, { input: 3_000, read: 10_500 })];
+  assert.equal(readAgain(messages, 'm1'), 0, 'a new chat held nothing before');
+  assert.equal(readAgain(messages, 'm2'), 10_000);
+  const back = [...messages, user('m3', 5000), answer('a4', 'big', 5020, { input: 4_000, read: 10_000 })];
+  assert.equal(readAgain(back, 'm3'), 4_000, 'back on a model that still holds a part: never more than was read new');
+});
+
+test('on one model a reply reads again what the cache lost by itself, but nothing after the five minutes a cache lives', () => {
+  const after = (minutes: number, tokens: { input: number; read?: number }) => { const at = 1047 + minutes * 60_000; return [user('m1', 1000), answer('a1', 'big', 1047, { input: 10_000 }), user('m2', at - 10), answer('a2', 'big', at, tokens), answer('a3', 'big', at + 1000, { input: 200, read: 10_500 })]; };
+  assert.equal(readAgain(after(4, { input: 500, read: 10_000 }), 'm2'), 0, 'the cache held');
+  assert.equal(readAgain(after(4, { input: 10_500 }), 'm2'), 10_000, 'the cache was lost: 500 of the 10,500 are new to the chat');
+  assert.equal(readAgain(after(6, { input: 10_500 }), 'm2'), 0, 'after six minutes the other model would have lost its cache too');
+  const inside = [user('m1', 1000), answer('a1', 'big', 1047, { input: 10_000 }), answer('a2', 'big', 2000, { input: 4_300, read: 6_000 }), answer('a3', 'big', 3000, null)];
+  assert.equal(readAgain(inside, 'm1'), 4_000, 'also between two requests of one reply; an answer with no counts changes nothing');
+});
+
+test('a chat that was just summarized is new to every model, so nothing is read again', () => {
+  const summary = { id: 's1', type: 'compaction', status: 'completed', time: { created: 2000 }, model: { id: 'big', providerID: 'p' }, tokens: { input: 200, output: 5, reasoning: 0, cache: { read: 10_000, write: 0 } } };
+  const messages = [user('m1', 1000), answer('a1', 'big', 1047, { input: 10_000 }), summary, user('m2', 3000), answer('a2', 'small', 3020, { input: 2_000 })];
+  assert.deepEqual([readAgain(messages, 'm2'), readAgain(messages, 'nobody')], [0, 0]);
+  // A summary made in the middle of a reply: the reply goes on from the summary, which no model has read before.
+  assert.equal(readAgain([user('m1', 1000), answer('a1', 'big', 1047, { input: 10_000 }), summary, answer('a2', 'big', 2500, { input: 1_500 })], 's1'), 0);
 });
 
 test("the agent is the first answer's", () => {
