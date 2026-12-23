@@ -1,4 +1,4 @@
-import { formatUsd, parseUsd } from './costs.js';
+import { formatUsd, grouped, parseUsd } from './costs.js';
 import type { SwitchingView } from './switching.js';
 import type { UsageDay, UsageRecord, UsageTotal } from './usage-log.js';
 
@@ -9,9 +9,10 @@ export type Range = 'today' | '7d' | '30d' | '90d';
 export const RANGES: readonly { id: Range; label: string }[] = [{ id: 'today', label: 'Today' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }, { id: '90d', label: '90 days' }];
 const DAYS_BACK: Record<Range, number> = { today: 0, '7d': 6, '30d': 29, '90d': 89 };
 /** A range in the panel's own days: from local midnight (today, or that many days before) to now, with the offset the server counts days by. */
-export function rangeOf(range: Range, now: Date): { from: string; to: string; tzOffsetMinutes: number; timeZone: string } {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - DAYS_BACK[range]);
-  return { from: start.toISOString(), to: now.toISOString(), tzOffsetMinutes: -now.getTimezoneOffset(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+// shortcut: today's offset from UTC (seconds, from the app) holds for the whole range, so the days before a clock change run an hour off; a time zone's name would do better, if the app gives one.
+export function rangeOf(range: Range, now: number, offset: number): { from: string; to: string; tzOffsetMinutes: number } {
+  const midnight = (Math.floor((now / 1000 + offset) / 86_400) - DAYS_BACK[range]) * 86_400 - offset;
+  return { from: new Date(midnight * 1000).toISOString(), to: new Date(now).toISOString(), tzOffsetMinutes: Math.round(offset / 60) };
 }
 
 /** The cost the tab shows: by price when the model has one, else OpenCode's own when it is more than $0, else none. */
@@ -20,7 +21,7 @@ export function shownCost(record: Pick<UsageRecord, 'costByPrice' | 'openCodeUsd
   return record.openCodeUsd !== null && parseUsd(record.openCodeUsd) > 0n ? record.openCodeUsd : null;
 }
 
-const amount = (count: number) => Math.round(count).toLocaleString('en-US');
+const amount = (count: number) => grouped(Math.round(count));
 const SCALE = parseUsd('1'), DIME = SCALE / 10n;
 /** Money as the tab shows it: to the cent from $0.10 up, else two significant digits ($0.069, $0.0021); rounded with bigint, never a float. */
 export function money(usd: string | null): string {
@@ -32,11 +33,16 @@ export function money(usd: string | null): string {
     if (rounded * unit < DIME) return `$0.${rounded.toString().padStart(decimals, '0').replace(/0+$/, '').padEnd(2, '0')}`;
   }
   const cents = (value + SCALE / 200n) / (SCALE / 100n);
-  return `$${(cents / 100n).toLocaleString('en-US')}.${(cents % 100n).toString().padStart(2, '0')}`;
+  return `$${grouped(cents / 100n)}.${(cents % 100n).toString().padStart(2, '0')}`;
 }
-const SHORT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const UNITS: readonly [size: number, name: string][] = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
 /** A count as the tab shows it: 950, 15.8K, 2.3M. */
-export const short = (count: number) => SHORT.format(Math.round(count));
+export function short(count: number): string {
+  const whole = Math.round(count), at = UNITS.findIndex(([size]) => whole >= size);
+  if (at < 0) return String(whole);
+  const [size, name] = UNITS[at]!, tenths = Math.floor((whole * 10 + size / 2) / size);
+  return tenths >= 10_000 && at > 0 ? `1${UNITS[at - 1]![1]}` : `${tenths / 10}${name}`;
+}
 export type Metric = 'cost' | 'tokens' | 'requests';
 /** The chart's top value, the tallest bar's; `max` is in millionths of a dollar for cost, as `chartOf` gives it. */
 export const scaleLabel = (metric: Metric, max: number) => metric === 'cost' ? money(formatUsd(BigInt(Math.round(max)) * 1_000_000n)) : short(max);
@@ -57,9 +63,9 @@ export function totalCells(total: UsageTotal) {
     detail: [provider, `${amount(total.replies)} ${total.replies === 1 ? 'reply' : 'replies'}`, `${tokens} tokens`, total.cost !== null && total.unpriced ? `${amount(total.unpriced)} without a price` : ''].filter(Boolean).join(' · ') };
 }
 export const METRICS: readonly { id: Metric; label: string }[] = [{ id: 'cost', label: 'Cost' }, { id: 'tokens', label: 'Tokens' }, { id: 'requests', label: 'Requests' }];
-// The series colours are the board's own tokens (src/gui-styles.ts), outside the four mode hues, so a model's colour never reads as a mode; each light has its own.
-const COLORS = ['var(--rl-s1)', 'var(--rl-s2)', 'var(--rl-s3)', 'var(--rl-s4)', 'var(--rl-s5)'], OTHER = 'var(--rl-s0)';
-type Part = { model: string; value: number; color: string };
+// A colour is its number among the board's six series colours (src/panel/board.ts), which are none of the four mode hues, so a model's colour never reads as a mode; each light has its own.
+const COLORS = [1, 2, 3, 4, 5], OTHER = 0;
+type Part = { model: string; value: number; color: number };
 /** A cost in millionths of a dollar: a whole number, for bar heights only. Labels come from the USD strings. */
 const micro = (cost: string | null) => cost === null ? 0 : Number(parseUsd(cost) / 1_000_000n);
 const valueOf = (metric: Metric, model: UsageDay['models'][number]) => metric === 'cost' ? micro(model.cost) : metric === 'tokens' ? model.tokens : model.requests;
@@ -69,7 +75,7 @@ const labelOf = (metric: Metric, models: UsageDay['models']) => {
 };
 
 /** One bar a day, split by model: the `top` largest models of the range by `metric`, and the rest as "other". `max` is the tallest bar. */
-export function chartOf(days: readonly UsageDay[], metric: Metric, top = 5): { bars: { day: string; total: number; title: string; parts: Part[] }[]; legend: { model: string; color: string }[]; max: number } {
+export function chartOf(days: readonly UsageDay[], metric: Metric, top = 5): { bars: { day: string; total: number; title: string; parts: Part[] }[]; legend: { model: string; color: number }[]; max: number } {
   const sums = new Map<string, number>();
   for (const day of days) for (const model of day.models) sums.set(model.model, (sums.get(model.model) ?? 0) + valueOf(metric, model));
   const ranked = [...sums].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([model]) => model), kept = ranked.slice(0, top), rest = ranked.length > top;
@@ -105,7 +111,7 @@ export function savingsChart(view: SwitchingView): { bars: { day: string; spent:
 }
 
 /** Switches to each model: most first, the `top` largest in the series colours and the rest as one "other" row; `share` is a bar's width against the largest row. */
-export function switchRows(view: SwitchingView, top = 5): { model: string; name: string; count: number; share: number; color: string }[] {
+export function switchRows(view: SwitchingView, top = 5): { model: string; name: string; count: number; share: number; color: number }[] {
   const kept = view.switches.slice(0, top).map((item, at) => ({ model: item.model, name: nameOf(item.model), count: item.count, color: COLORS[at % COLORS.length]! }));
   const rest = view.switches.slice(top).reduce((sum, item) => sum + item.count, 0);
   const rows = rest ? [...kept, { model: 'other', name: 'other', count: rest, color: OTHER }] : kept, largest = Math.max(1, ...rows.map(row => row.count));

@@ -2,17 +2,32 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { UsageDay, UsageTotal } from '../src/usage-log.js';
 import type { SwitchingView } from '../src/switching.js';
+import { grouped } from '../src/costs.js';
 import { chartOf, dayLabels, money, rangeOf, savedOf, savingsChart, scaleLabel, short, switchRows, totalCells } from '../src/usage-view.js';
 
 // The Relay usage tab's sums and texts (docs/superpowers/specs/2026-11-24-relay-usage-tab-design.md). The panel only draws these.
 const day = (date: string, models: [string, string | null, number, number][]): UsageDay => ({ day: date, models: models.map(([model, cost, tokens, requests]) => ({ model, cost, tokens, requests })) });
 const total = (model: string, cost: string | null, extra: Partial<UsageTotal> = {}): UsageTotal => ({ model, replies: 1, requests: 1, input: 1, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0, cost, aaPriced: false, unpriced: 0, ...extra });
 
+// The panel's engine in OpenCode 2.6 keeps every Date in UTC and has no Intl, so the app gives the offset.
 test('today runs from local midnight to now; 7 days starts six midnights earlier', () => {
-  const now = new Date(2026, 10, 24, 15, 30);
-  assert.deepEqual(rangeOf('today', now), { from: new Date(2026, 10, 24).toISOString(), to: now.toISOString(), tzOffsetMinutes: -now.getTimezoneOffset(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-  assert.equal(rangeOf('7d', now).from, new Date(2026, 10, 18).toISOString());
-  assert.equal(rangeOf('90d', now).from, new Date(2026, 7, 27).toISOString());
+  const now = Date.parse('2026-11-24T20:30:00Z'), toronto = -5 * 3600, kathmandu = 5.75 * 3600;
+  assert.deepEqual(rangeOf('today', now, toronto), { from: '2026-11-24T05:00:00.000Z', to: '2026-11-24T20:30:00.000Z', tzOffsetMinutes: -300 });
+  assert.equal(rangeOf('7d', now, toronto).from, '2026-11-18T05:00:00.000Z');
+  assert.equal(rangeOf('90d', now, toronto).from, '2026-08-27T05:00:00.000Z');
+  assert.equal(rangeOf('today', Date.parse('2026-11-24T03:00:00Z'), toronto).from, '2026-11-23T05:00:00.000Z', 'in Toronto it is still the 23rd');
+  assert.deepEqual(rangeOf('today', now, kathmandu), { from: '2026-11-24T18:15:00.000Z', to: '2026-11-24T20:30:00.000Z', tzOffsetMinutes: 345 }, 'in Kathmandu it is already the 25th');
+});
+
+test('counts are written as Intl writes them, without Intl', () => {
+  const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+  const edges = [0, 1, 9, 99, 949, 950, 999, 1000, 1049, 1050, 1949, 1950, 9_949, 9_950, 99_949, 99_950, 949_999, 950_000, 999_949, 999_950, 999_999, 1_000_000, 1_050_000, 12_849_999, 12_850_000, 999_949_999, 999_950_000, 1_250_000_000, 7_654_321_000_000];
+  const spread = Array.from({ length: 2000 }, (_, n) => Math.round(1.017 ** n) % 4_000_000_000_000);
+  for (const count of [...edges, ...spread]) {
+    assert.equal(short(count), compact.format(count), String(count));
+    assert.equal(grouped(count), count.toLocaleString('en-US'));
+  }
+  assert.deepEqual([short(1499.6), grouped(12345678901234567890n), grouped(-1234567)], ['1.5K', '12,345,678,901,234,567,890', '-1,234,567']);
 });
 
 test('the chart keeps the five largest models and puts the rest in other, with one colour each', () => {
@@ -103,6 +118,6 @@ test('switch rows: most first, five colours, the rest as other', () => {
   const switches = [9, 5, 4, 3, 2, 2, 1].map((count, at) => ({ model: `p/m${at}`, count }));
   const rows = switchRows(switching({ switches }));
   assert.equal(rows.length, 6);
-  assert.deepEqual(rows.map(row => [row.name, row.count, row.color]), [['m0', 9, 'var(--rl-s1)'], ['m1', 5, 'var(--rl-s2)'], ['m2', 4, 'var(--rl-s3)'], ['m3', 3, 'var(--rl-s4)'], ['m4', 2, 'var(--rl-s5)'], ['other', 3, 'var(--rl-s0)']]);
+  assert.deepEqual(rows.map(row => [row.name, row.count, row.color]), [['m0', 9, 1], ['m1', 5, 2], ['m2', 4, 3], ['m3', 3, 4], ['m4', 2, 5], ['other', 3, 0]]);
   assert.deepEqual([rows[0]!.share, rows[1]!.share], [1, 5 / 9]);
 });

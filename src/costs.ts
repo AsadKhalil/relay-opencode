@@ -15,6 +15,9 @@ export function usdString(value: unknown): string | null {
   return text === '0' && value !== 0 ? null : text;
 }
 
+/** A whole number with commas, as in 12,345. The panel's engine in OpenCode 2.6 has no `Intl`, so nothing the panel bundles uses one. */
+export const grouped = (value: number | bigint) => String(value).replace(/\B(?=(\d{3})+$)/g, ',');
+
 /** A USD string as a whole number of trillionths of a dollar, so that prices compare exactly. Money is never a float. */
 export function parseUsd(value: string): bigint {
   if (!/^(?:0|[1-9]\d*)(?:\.\d{1,12})?$/.test(value)) throw new Error('Invalid USD amount');

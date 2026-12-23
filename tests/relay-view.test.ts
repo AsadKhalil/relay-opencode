@@ -1,23 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toldTo, borrowedNote, cheapestDecider, pinnedNote, relayUpdate, hintCell, hintText, priceTip, cheapestFirst, checksLine, contextLabel, indexTip, modelFacts, RELAY_VERSION, versionLabel, decisionLine, indexLabel, modelRows, nextEffort, noDeciderNote, pickerModel, pillView, priceCell, priceLabel, ownChoiceNote, ownChoicePart, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, usageCells, usageText } from '../src/relay-view.js';
+import { toldTo, borrowedNote, cheapestDecider, hintCell, hintText, priceTip, cheapestFirst, checksLine, contextLabel, indexTip, modelFacts, RELAY_VERSION, versionLabel, decisionLine, indexLabel, modelRows, nextEffort, noDeciderNote, pillView, priceCell, priceLabel, ownChoiceNote, ownChoicePart, privacyNote, recentLine, severalModelsHint, switchHint, tryLine, usageCells, usageText } from '../src/relay-view.js';
 import type { UsageRow } from '../src/relay-store.js';
 import { buildDecisionRequest, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS } from '../src/decider.js';
 
 const chat = { kind: 'chat' as const, mode: 'execute' as const, model: 'p/exec#high' as string | null, confidence: 0.98 as number | null, fit: null as number | null, ms: 150, note: null as string | null };
-
-test("the update line follows OpenCode's plugin list: a fixed version, a newer one, up to date, or nothing", () => {
-  const relay = (source: Record<string, unknown>) => [{ id: 'other', source: { type: 'package', target: 'other@latest', outdated: true } }, { id: 'relay-opencode', source: { type: 'package', ...source } }];
-  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode@0.2.3', version: '0.2.3' })), { kind: 'pinned', target: 'relay-opencode@0.2.3', version: '0.2.3' });
-  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode@0.3.0-beta.1' })), { kind: 'pinned', target: 'relay-opencode@0.3.0-beta.1', version: '0.3.0-beta.1' });
-  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode@latest', version: '0.2.2', outdated: true })), { kind: 'outdated', target: 'relay-opencode@latest' });
-  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode@latest', version: '0.2.3' })), { kind: 'current', target: 'relay-opencode@latest' });
-  assert.deepEqual(relayUpdate(relay({ target: 'relay-opencode' })), { kind: 'current', target: 'relay-opencode' });
-  assert.equal(relayUpdate([{ id: 'relay-opencode', source: { type: 'local' } }]), null, 'a folder install is updated where it lives');
-  assert.equal(relayUpdate([]), null);
-  const note = pinnedNote({ target: 'relay-opencode@0.2.3', version: '0.2.3' });
-  for (const part of ['0.2.3', 'opencode plugin remove relay-opencode@0.2.3', 'opencode plugin add relay-opencode@latest']) assert.ok(note.includes(part), part);
-});
 
 test('a price is never called free', () => {
   assert.equal(priceLabel({ inputPerMillion: '0', outputPerMillion: '0', tiered: false }), '$0 or not listed');
@@ -153,16 +140,6 @@ test('cheapest first sorts by the input price, then the output price, compared e
   assert.deepEqual([...list].sort(cheapestFirst).map(item => item.name), ['zero', 'tiny', 'a', 'a2', 'b', 'big', 'half', 'none']);
   // Prices are compared as exact decimals: the same price written two ways ties, and the name decides.
   assert.equal(cheapestFirst(model('x', '0.3', '0'), model('y', '0.30', '0')), 'x'.localeCompare('y'));
-});
-
-test("the model to put in Desktop's picker after Relay switched a chat, and none after anything else", () => {
-  // Desktop sends its picker's model with every message, so a picker left behind would undo Relay's switch on the next one (17 Nov).
-  assert.deepEqual(pickerModel({ ...chat, model: 'claude-agent/sonnet' }), { providerID: 'claude-agent', modelID: 'sonnet' });
-  assert.deepEqual(pickerModel(chat), { providerID: 'p', modelID: 'exec', variant: 'high' });
-  assert.deepEqual(pickerModel({ ...chat, model: 'openrouter/anthropic/claude-x' }), { providerID: 'openrouter', modelID: 'anthropic/claude-x' }, 'only the first slash ends the provider');
-  assert.equal(pickerModel({ ...chat, kind: 'helper' }), null, "a helper's model is not the chat's");
-  assert.equal(pickerModel({ ...chat, model: null }), null, 'nothing was switched');
-  for (const odd of ['noslash', '/m', 'p/', 'p/#high', 'p/m#']) assert.equal(pickerModel({ ...chat, model: odd }), null, odd);
 });
 
 test('a context window reads the way people say it, and one that is not listed is a dash, like a missing index', () => {

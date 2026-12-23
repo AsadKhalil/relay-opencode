@@ -2,7 +2,7 @@ import type { ModelCostView } from './inventory.js';
 import { modelName, type Decision, type Prices, type Reply, type UsageRow } from './relay-store.js';
 import { modeLabel } from './router.js';
 import { backupAnswered, deciderFailed, MAX_CHARS, MAX_FILE_NAMES, MAX_REPLY_CHARS, MAX_TASK_CHARS } from './decider.js';
-import { costOf, formatUsd, parseUsd } from './costs.js';
+import { costOf, formatUsd, grouped, parseUsd } from './costs.js';
 import type { ModelChoice } from './settings.js';
 import type { IndexHint } from './standings.js';
 
@@ -79,27 +79,8 @@ export const borrowedNote = "* The model's price on its maker's API, from Artifi
 export const priceTip = (borrowed: Borrowed) => !borrowed?.from ? undefined : borrowed.from === 'free' ? 'OpenCode offers this model free (by its name)' : `${sourceName(borrowed)}'s price for this model on its maker's API`;
 
 /** Which Relay the panel is: change it with every version; a test keeps it equal to package.json. */
-export const RELAY_VERSION = '0.2.4';
+export const RELAY_VERSION = '0.3.0';
 export const versionLabel = `Relay v${RELAY_VERSION}`;
-
-/** A plugin as OpenCode's `plugin.list` and `plugin.check` give it: only what the update line reads. */
-export type PluginEntry = { id?: string; source: { type: string; target?: string; version?: string; outdated?: boolean } };
-/** What the panel's last row says about updating Relay. Null says nothing: an install from a folder, or Relay not in the list. */
-export type RelayUpdate = { kind: 'current' | 'outdated'; target: string } | { kind: 'pinned'; target: string; version: string } | null;
-/**
- * Relay's entry in OpenCode's plugin list. OpenCode's check and update move only a target that is not a fixed version (`relay-opencode@latest`
- * or `relay-opencode`); a fixed one is never outdated and an update leaves it as it is (2.3.0, 1 Dec 2026).
- */
-export function relayUpdate(plugins: readonly PluginEntry[]): RelayUpdate {
-  const source = plugins.find(item => item.id === 'relay-opencode')?.source;
-  if (source?.type !== 'package' || !source.target) return null;
-  const at = source.target.lastIndexOf('@'), tag = at > 0 ? source.target.slice(at + 1) : '';
-  if (/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(tag)) return { kind: 'pinned', target: source.target, version: tag };
-  return { kind: source.outdated ? 'outdated' : 'current', target: source.target };
-}
-export const pinnedNote = (update: { target: string; version: string }) =>
-  `Relay ${update.version} is a fixed version and cannot update itself. Switch it once: "opencode plugin remove ${update.target}", then "opencode plugin add relay-opencode@latest", and restart OpenCode.`;
-export const updateHint = 'A newer Relay is out. Updating takes about two minutes and reloads Relay, so do it when no chat is working.';
 
 const range = (low: number, high: number) => `${indexLabel(low)}–${indexLabel(high)}`;
 /** A hint in the index column: a bound (<, >) or a range, never a plain number, so it is not read as a score. */
@@ -173,7 +154,7 @@ export function decisionLine(decision: (Shown & Pick<Decision, 'kind'>) | undefi
   if (!decision) return 'No /relay message yet.';
   return noted(`Last choice${decision.kind === 'helper' ? ' (a helper)' : ''}: ${outcome(decision)}`, decision.note);
 }
-const amount = (tokens: number) => Math.round(tokens).toLocaleString('en-US');
+const amount = (tokens: number) => grouped(Math.round(tokens));
 /** A cost of 0 can mean "not listed", so it is left out, like a cost that was not reported. */
 const cost = (usd: string | null) => usd === null || usd === '0' ? [] : [`$${usd}`];
 /** $0 for both input and output can mean "not listed", as with no price at all. A price that is not listed is left out. */
@@ -252,21 +233,7 @@ export const ownChoiceNote = (part: OwnChoicePart): string | null => part?.kind 
 export const toldTo = (providerID: string | null, backupID: string | null = null) => [...new Set([providerID ?? "the decider's provider", ...(backupID === null ? [] : [backupID])])].join(' and ');
 /** What leaves the machine to make a choice, and to whom. It names everything `describe` in `decider.ts` puts in a request, with that file's own limits. */
 export const privacyNote = (providerID: string | null, backupID: string | null = null) =>
-  `To choose, Relay sends to ${providerID ?? "the decider's provider"}: your message text (at most ${MAX_CHARS.toLocaleString('en-US')} characters; twice in the request when the chat has a last reply), the end of the chat's last reply (at most ${MAX_REPLY_CHARS.toLocaleString('en-US')} characters of its text, which may quote code or files, with your home folder as ~), the start of the chat's first message when Relay asks how big the work is (at most ${MAX_TASK_CHARS.toLocaleString('en-US')} characters, with your home folder as ~), the names and sizes of attached files (the first ${MAX_FILE_NAMES}), how many pictures are attached, whether the chat's agent can change files (only when there is no last reply), and the lines you wrote above. ${backupID === null ? '' : `When the decider gives no answer, the same goes to ${backupID}, for the backup decider. `}Never the contents of attached files, pictures, the model's reasoning or tool output, other earlier messages, or model names, prices or scores. While a decider and a Review model are chosen, the task text of each helper that a model starts is sent the same way — written by the calling model, so it may itself quote code, files or earlier chat, and the person does not see it before it goes out.`;
-
-/**
- * The model to put in Desktop's model picker after Relay switched a chat. Desktop sends the picker's model with every message (seen on
- * 2.3.0, 17 Nov), so a picker left on the old model would undo the switch on the next one. Null for a helper's record and when nothing was switched.
- */
-// shortcut: the record keeps the model as "provider/id#variant", so an id that itself holds a "#" and has no variant is cut at that "#".
-export function pickerModel(decision: Pick<Decision, 'kind' | 'model'>): { providerID: string; modelID: string; variant?: string } | null {
-  if (decision.kind !== 'chat' || decision.model === null) return null;
-  const slash = decision.model.indexOf('/'); if (slash <= 0) return null;
-  const rest = decision.model.slice(slash + 1), hash = rest.lastIndexOf('#');
-  const modelID = hash < 0 ? rest : rest.slice(0, hash), variant = hash < 0 ? undefined : rest.slice(hash + 1);
-  if (!modelID || variant === '') return null;
-  return { providerID: decision.model.slice(0, slash), modelID, ...(variant === undefined ? {} : { variant }) };
-}
+  `To choose, Relay sends to ${providerID ?? "the decider's provider"}: your message text (at most ${grouped(MAX_CHARS)} characters; twice in the request when the chat has a last reply), the end of the chat's last reply (at most ${grouped(MAX_REPLY_CHARS)} characters of its text, which may quote code or files, with your home folder as ~), the start of the chat's first message when Relay asks how big the work is (at most ${grouped(MAX_TASK_CHARS)} characters, with your home folder as ~), the names and sizes of attached files (the first ${MAX_FILE_NAMES}), how many pictures are attached, whether the chat's agent can change files (only when there is no last reply), and the lines you wrote above. ${backupID === null ? '' : `When the decider gives no answer, the same goes to ${backupID}, for the backup decider. `}Never the contents of attached files, pictures, the model's reasoning or tool output, other earlier messages, or model names, prices or scores. While a decider and a Review model are chosen, the task text of each helper that a model starts is sent the same way — written by the calling model, so it may itself quote code, files or earlier chat, and the person does not see it before it goes out.`;
 
 export const noDeciderNote = "No decider chosen. Until you choose one below, /relay and Relay on send every message to the chat's current model without switching.";
 
