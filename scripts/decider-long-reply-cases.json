@@ -1,0 +1,210 @@
+{
+  "lines": {
+    "plan": [
+      "hard thinking: architecture, design, comparing options and trade-offs",
+      "understanding existing code: what it does, why it behaves this way, where something is"
+    ],
+    "execute": [
+      "small, quick edits: typos, renames, one-line fixes, config values",
+      "larger work: new features, refactors, changes across several files"
+    ],
+    "review": [
+      "security: secrets, auth, injection, permissions",
+      "correctness: bugs, edge cases, missing tests"
+    ]
+  },
+  "examples": [
+    {
+      "text": "Add an id per file and let the server check it.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "and the retry counter, which is reset in the right place.\n\n**What I checked**\n- `src/upload/client.ts`: one file at a time, five tries, a wait that doubles from 2 to 32 seconds.\n- `src/upload/queue.ts`: the list of files that could not be sent. It lives in memory and is tried again at night.\n\n**Problems, the most important first**\n1. *Files can be sent twice.* When the server answers after the client's own limit of 30 seconds, the client counts the try as failed and sends the file again. The server has both by then. An id per file that the server checks would stop this.\n2. *The queue is lost at a restart.* Nothing is written to disk, so a deploy in the afternoon drops whatever waited for the night. The log shows this on two days last week.\n3. *Errors look the same.* A refused file (413) and a lost connection both end as `upload failed`, so nobody can tell whether trying again makes sense.\n\n**Smaller things**\n- `MAX_TRIES` is read from the settings, but the tests use their own constant.\n- The wait has no random part, so all offices come back in the same second.\n\nI'd start with the first one, since it is what people see. I'm in Plan mode, so I can't change any of these files; switch agents and I'll take action."
+    },
+    {
+      "text": "Write a test for a file that gets a 413.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "and the retry counter, which is reset in the right place.\n\n**What I checked**\n- `src/upload/client.ts`: one file at a time, five tries, a wait that doubles from 2 to 32 seconds.\n- `src/upload/queue.ts`: the list of files that could not be sent. It lives in memory and is tried again at night.\n\n**Problems, the most important first**\n1. *Files can be sent twice.* When the server answers after the client's own limit of 30 seconds, the client counts the try as failed and sends the file again. The server has both by then. An id per file that the server checks would stop this.\n2. *The queue is lost at a restart.* Nothing is written to disk, so a deploy in the afternoon drops whatever waited for the night. The log shows this on two days last week.\n3. *Errors look the same.* A refused file (413) and a lost connection both end as `upload failed`, so nobody can tell whether trying again makes sense.\n\n**Smaller things**\n- `MAX_TRIES` is read from the settings, but the tests use their own constant.\n- The wait has no random part, so all offices come back in the same second.\n\nI'd start with the first one, since it is what people see. I'm in Plan mode, so I can't change any of these files; switch agents and I'll take action."
+    },
+    {
+      "text": "Check src/upload/server.ts in the same way and report what you find.",
+      "agent": "plan",
+      "expect": "review",
+      "line": null,
+      "followUp": true,
+      "reply": "and the retry counter, which is reset in the right place.\n\n**What I checked**\n- `src/upload/client.ts`: one file at a time, five tries, a wait that doubles from 2 to 32 seconds.\n- `src/upload/queue.ts`: the list of files that could not be sent. It lives in memory and is tried again at night.\n\n**Problems, the most important first**\n1. *Files can be sent twice.* When the server answers after the client's own limit of 30 seconds, the client counts the try as failed and sends the file again. The server has both by then. An id per file that the server checks would stop this.\n2. *The queue is lost at a restart.* Nothing is written to disk, so a deploy in the afternoon drops whatever waited for the night. The log shows this on two days last week.\n3. *Errors look the same.* A refused file (413) and a lost connection both end as `upload failed`, so nobody can tell whether trying again makes sense.\n\n**Smaller things**\n- `MAX_TRIES` is read from the settings, but the tests use their own constant.\n- The wait has no random part, so all offices come back in the same second.\n\nI'd start with the first one, since it is what people see. I'm in Plan mode, so I can't change any of these files; switch agents and I'll take action."
+    },
+    {
+      "text": "Go with A and add the column.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "### How a booking becomes an invoice today\n1. `createBooking` writes the booking and puts a message on the `bookings` queue.\n2. The worker reads the message, asks the price service and writes a draft invoice.\n3. At night `closeInvoices` collects the drafts of each customer, adds the tax and gives them a number.\n\n### Where the wrong totals come from\nThe price service is asked *when the worker runs*, not when the booking is made. Usually that is a second later. On Monday the queue was stuck for five hours, the new price list came in at noon, and 212 bookings from the morning were priced with the new list.\n\n### Options\n- **A. Store the price with the booking.** One more column, one more call while the person waits (about 80 ms). The worker no longer needs the price service at all.\n- **B. Send the booking's time along** and let the price service look up the list that was valid then. No change to the bookings table, but the price service keeps only the last two lists.\n- **C. Leave it and correct by hand.** This happens about twice a year.\n\nI recommend A: it is the smallest change that makes a wrong total impossible, and it also answers what support is asked most, \"what did this cost when I booked it?\". B looks neat, yet it moves the problem to the next time a list is deleted. C is fine only if you rarely see this."
+    },
+    {
+      "text": "Correct the 212 invoices from Monday with a script.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "### How a booking becomes an invoice today\n1. `createBooking` writes the booking and puts a message on the `bookings` queue.\n2. The worker reads the message, asks the price service and writes a draft invoice.\n3. At night `closeInvoices` collects the drafts of each customer, adds the tax and gives them a number.\n\n### Where the wrong totals come from\nThe price service is asked *when the worker runs*, not when the booking is made. Usually that is a second later. On Monday the queue was stuck for five hours, the new price list came in at noon, and 212 bookings from the morning were priced with the new list.\n\n### Options\n- **A. Store the price with the booking.** One more column, one more call while the person waits (about 80 ms). The worker no longer needs the price service at all.\n- **B. Send the booking's time along** and let the price service look up the list that was valid then. No change to the bookings table, but the price service keeps only the last two lists.\n- **C. Leave it and correct by hand.** This happens about twice a year.\n\nI recommend A: it is the smallest change that makes a wrong total impossible, and it also answers what support is asked most, \"what did this cost when I booked it?\". B looks neat, yet it moves the problem to the next time a list is deleted. C is fine only if you rarely see this."
+    },
+    {
+      "text": "How long would A take with the old bookings included?",
+      "agent": "plan",
+      "expect": "plan",
+      "line": null,
+      "followUp": true,
+      "reply": "### How a booking becomes an invoice today\n1. `createBooking` writes the booking and puts a message on the `bookings` queue.\n2. The worker reads the message, asks the price service and writes a draft invoice.\n3. At night `closeInvoices` collects the drafts of each customer, adds the tax and gives them a number.\n\n### Where the wrong totals come from\nThe price service is asked *when the worker runs*, not when the booking is made. Usually that is a second later. On Monday the queue was stuck for five hours, the new price list came in at noon, and 212 bookings from the morning were priced with the new list.\n\n### Options\n- **A. Store the price with the booking.** One more column, one more call while the person waits (about 80 ms). The worker no longer needs the price service at all.\n- **B. Send the booking's time along** and let the price service look up the list that was valid then. No change to the bookings table, but the price service keeps only the last two lists.\n- **C. Leave it and correct by hand.** This happens about twice a year.\n\nI recommend A: it is the smallest change that makes a wrong total impossible, and it also answers what support is asked most, \"what did this cost when I booked it?\". B looks neat, yet it moves the problem to the next time a list is deleted. C is fine only if you rarely see this."
+    },
+    {
+      "text": "Add the comment at the top of the file now.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "the date handling, the empty states and the keyboard order).\n\nThe helper is done. Its report in short:\n\n**Must fix**\n- `OrderTable` keeps its own copy of the orders and never updates it. After someone cancels an order on another screen, the table still shows it as open until the page is loaded again. It points at `useState(props.orders)` in line 31.\n- The *Cancel* button can be pressed twice. The second press gets a 409 from the server, and the page shows the raw text of the error.\n\n**Should fix**\n- Money is shown with `toFixed(2)`, also for yen.\n- The table has no caption, and the sort buttons have no label for a screen reader.\n\n**Fine**\n- Paging, the filters in the address bar, and the tests for both.\n\nSince this session is read-only I have not touched any of it, and I also could not add the comment you wanted at the top of the file.\n\nI agree with both must-fix points and followed the first one through the code: `refresh()` in the parent does get the new list, the child just ignores it. The second one is easy to see in the network tab. On the money point I'd use the shop's own `formatMoney`, which knows the currencies; it lives in `src/lib/money.ts` and is used everywhere else.\n\nVerdict of the helper: **changes needed** before this goes out."
+    },
+    {
+      "text": "Make the Cancel button work only once.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "the date handling, the empty states and the keyboard order).\n\nThe helper is done. Its report in short:\n\n**Must fix**\n- `OrderTable` keeps its own copy of the orders and never updates it. After someone cancels an order on another screen, the table still shows it as open until the page is loaded again. It points at `useState(props.orders)` in line 31.\n- The *Cancel* button can be pressed twice. The second press gets a 409 from the server, and the page shows the raw text of the error.\n\n**Should fix**\n- Money is shown with `toFixed(2)`, also for yen.\n- The table has no caption, and the sort buttons have no label for a screen reader.\n\n**Fine**\n- Paging, the filters in the address bar, and the tests for both.\n\nSince this session is read-only I have not touched any of it, and I also could not add the comment you wanted at the top of the file.\n\nI agree with both must-fix points and followed the first one through the code: `refresh()` in the parent does get the new list, the child just ignores it. The second one is easy to see in the network tab. On the money point I'd use the shop's own `formatMoney`, which knows the currencies; it lives in `src/lib/money.ts` and is used everywhere else.\n\nVerdict of the helper: **changes needed** before this goes out."
+    },
+    {
+      "text": "Which of these would customers notice first?",
+      "agent": "plan",
+      "expect": "plan",
+      "line": null,
+      "followUp": true,
+      "reply": "the date handling, the empty states and the keyboard order).\n\nThe helper is done. Its report in short:\n\n**Must fix**\n- `OrderTable` keeps its own copy of the orders and never updates it. After someone cancels an order on another screen, the table still shows it as open until the page is loaded again. It points at `useState(props.orders)` in line 31.\n- The *Cancel* button can be pressed twice. The second press gets a 409 from the server, and the page shows the raw text of the error.\n\n**Should fix**\n- Money is shown with `toFixed(2)`, also for yen.\n- The table has no caption, and the sort buttons have no label for a screen reader.\n\n**Fine**\n- Paging, the filters in the address bar, and the tests for both.\n\nSince this session is read-only I have not touched any of it, and I also could not add the comment you wanted at the top of the file.\n\nI agree with both must-fix points and followed the first one through the code: `refresh()` in the parent does get the new list, the child just ignores it. The second one is easy to see in the network tab. On the money point I'd use the shop's own `formatMoney`, which knows the currencies; it lives in `src/lib/money.ts` and is used everywhere else.\n\nVerdict of the helper: **changes needed** before this goes out."
+    },
+    {
+      "text": "Keep the groups for a minute, like you said.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "so the slow part is not the database.\n\n**What the numbers say**\n| Step | Before Friday | Since Friday |\n| --- | --- | --- |\n| Query | 40 ms | 41 ms |\n| Build the page | 120 ms | 118 ms |\n| Load the pictures | 300 ms | 2,900 ms |\n\n**Why the pictures are slow**\nFriday's release put the pictures behind `/media/:id`, which checks the person's rights for each one. The check reads the whole list of groups from the directory server, and a page has 48 pictures, so one page now asks the directory 48 times. It answers in about 60 ms and takes one question at a time.\n\n**What would help**\n- Keep the groups for a minute per person. The first picture pays, the other 47 don't. Small, safe, and gone again in one commit if it turns out wrong.\n- Ask for the rights once per page and sign the picture addresses. Cleaner, but it touches the editor and the mail templates as well, since both build these addresses on their own.\n- Roll Friday's release back. Fast, but the pictures are open to everyone again, which was the reason for the change.\n\nThe first one gets the page back under half a second; with a fixed list in place of the directory I got 460 ms. The second can follow when the editor is next worked on. One more thing I noticed along the way: the directory's certificate runs out on 4 January."
+    },
+    {
+      "text": "Put a reminder for the certificate into docs/calendar.md.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "so the slow part is not the database.\n\n**What the numbers say**\n| Step | Before Friday | Since Friday |\n| --- | --- | --- |\n| Query | 40 ms | 41 ms |\n| Build the page | 120 ms | 118 ms |\n| Load the pictures | 300 ms | 2,900 ms |\n\n**Why the pictures are slow**\nFriday's release put the pictures behind `/media/:id`, which checks the person's rights for each one. The check reads the whole list of groups from the directory server, and a page has 48 pictures, so one page now asks the directory 48 times. It answers in about 60 ms and takes one question at a time.\n\n**What would help**\n- Keep the groups for a minute per person. The first picture pays, the other 47 don't. Small, safe, and gone again in one commit if it turns out wrong.\n- Ask for the rights once per page and sign the picture addresses. Cleaner, but it touches the editor and the mail templates as well, since both build these addresses on their own.\n- Roll Friday's release back. Fast, but the pictures are open to everyone again, which was the reason for the change.\n\nThe first one gets the page back under half a second; with a fixed list in place of the directory I got 460 ms. The second can follow when the editor is next worked on. One more thing I noticed along the way: the directory's certificate runs out on 4 January."
+    },
+    {
+      "text": "Look through the rest of Friday's release for the same kind of mistake.",
+      "agent": "plan",
+      "expect": "review",
+      "line": null,
+      "followUp": true,
+      "reply": "so the slow part is not the database.\n\n**What the numbers say**\n| Step | Before Friday | Since Friday |\n| --- | --- | --- |\n| Query | 40 ms | 41 ms |\n| Build the page | 120 ms | 118 ms |\n| Load the pictures | 300 ms | 2,900 ms |\n\n**Why the pictures are slow**\nFriday's release put the pictures behind `/media/:id`, which checks the person's rights for each one. The check reads the whole list of groups from the directory server, and a page has 48 pictures, so one page now asks the directory 48 times. It answers in about 60 ms and takes one question at a time.\n\n**What would help**\n- Keep the groups for a minute per person. The first picture pays, the other 47 don't. Small, safe, and gone again in one commit if it turns out wrong.\n- Ask for the rights once per page and sign the picture addresses. Cleaner, but it touches the editor and the mail templates as well, since both build these addresses on their own.\n- Roll Friday's release back. Fast, but the pictures are open to everyone again, which was the reason for the change.\n\nThe first one gets the page back under half a second; with a fixed list in place of the directory I got 460 ms. The second can follow when the editor is next worked on. One more thing I noticed along the way: the directory's certificate runs out on 4 January."
+    },
+    {
+      "text": "Do the first way.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "I can't edit or run anything from here because plan mode is read-only, so this comes from reading the code and the log you pasted.\n\n**The three failing tests have one cause.** `test_export_empty`, `test_export_unicode` and `test_export_large` all go through `open_target()`. Since Tuesday's change it returns a `Path` where the callers still expect an open file. `test_export_small` passes only because it replaces `open_target` with a fake of its own, which still has the old form. That's why the pipeline looked half green.\n\n**Two ways out**\n1. Let `open_target()` return an open file again. One line; the callers stay as they are, and the name fits this better too.\n2. Keep the `Path` and change the seven callers. More work, but the file is then closed in one place, and Windows won't complain about open files when the folder is cleaned up.\n\n**Also worth a look**\n- The fake in `test_export_small` hides exactly this kind of mistake.\n- `export.py` writes the header even when the export fails half way, which leaves a file that looks complete.\n- `requirements-dev.txt` pins a version of the test runner that no longer gets fixes.\n\nI'd take the first way today and note the second for later. The header point deserves its own change, with a test that stops the export in the middle."
+    },
+    {
+      "text": "Raise the version of the test runner in requirements-dev.txt.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "I can't edit or run anything from here because plan mode is read-only, so this comes from reading the code and the log you pasted.\n\n**The three failing tests have one cause.** `test_export_empty`, `test_export_unicode` and `test_export_large` all go through `open_target()`. Since Tuesday's change it returns a `Path` where the callers still expect an open file. `test_export_small` passes only because it replaces `open_target` with a fake of its own, which still has the old form. That's why the pipeline looked half green.\n\n**Two ways out**\n1. Let `open_target()` return an open file again. One line; the callers stay as they are, and the name fits this better too.\n2. Keep the `Path` and change the seven callers. More work, but the file is then closed in one place, and Windows won't complain about open files when the folder is cleaned up.\n\n**Also worth a look**\n- The fake in `test_export_small` hides exactly this kind of mistake.\n- `export.py` writes the header even when the export fails half way, which leaves a file that looks complete.\n- `requirements-dev.txt` pins a version of the test runner that no longer gets fixes.\n\nI'd take the first way today and note the second for later. The header point deserves its own change, with a test that stops the export in the middle."
+    },
+    {
+      "text": "Why did the fake in test_export_small hide it?",
+      "agent": "plan",
+      "expect": "plan",
+      "line": null,
+      "followUp": true,
+      "reply": "I can't edit or run anything from here because plan mode is read-only, so this comes from reading the code and the log you pasted.\n\n**The three failing tests have one cause.** `test_export_empty`, `test_export_unicode` and `test_export_large` all go through `open_target()`. Since Tuesday's change it returns a `Path` where the callers still expect an open file. `test_export_small` passes only because it replaces `open_target` with a fake of its own, which still has the old form. That's why the pipeline looked half green.\n\n**Two ways out**\n1. Let `open_target()` return an open file again. One line; the callers stay as they are, and the name fits this better too.\n2. Keep the `Path` and change the seven callers. More work, but the file is then closed in one place, and Windows won't complain about open files when the folder is cleaned up.\n\n**Also worth a look**\n- The fake in `test_export_small` hides exactly this kind of mistake.\n- `export.py` writes the header even when the export fails half way, which leaves a file that looks complete.\n- `requirements-dev.txt` pins a version of the test runner that no longer gets fixes.\n\nI'd take the first way today and note the second for later. The header point deserves its own change, with a test that stops the export in the middle."
+    },
+    {
+      "text": "Take the token out of the log line.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "### Review of the login change\nI read the four files of the change and the two they lean on. In short: the idea is right, two things should not go out like this.\n\n**High**\n1. `reset.ts:44` puts the reset link into the log, token included. Everyone who can read the logs can take over an account for an hour.\n2. The new limit of five tries counts per address, not per account. Someone with many addresses is not slowed down at all, while an office behind one address locks itself out.\n\n**Medium**\n3. The mail says \"if you have an account\", but the page answers in 90 ms for unknown addresses and in 400 ms for known ones.\n\n**Low**\n4. The token is 32 characters from `Math.random()`; `crypto.randomBytes` is one line.\n5. `sessionDays` is 30 here and 14 in the docs.\n\n**Good**\n- Old sessions end when the password changes, and there is a test for it.\n- The error texts give nothing away.\n- The migration can be run twice.\n\nVerdict: **request changes** for 1 and 2. Numbers 3 and 4 can go into the same change since they are small. Number 5 needs a decision: which of the two is meant? I have not looked at the phone app, which has its own login page and may still show the old texts."
+    },
+    {
+      "text": "Fix 1, 2 and 4. For 5 the docs are right.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "### Review of the login change\nI read the four files of the change and the two they lean on. In short: the idea is right, two things should not go out like this.\n\n**High**\n1. `reset.ts:44` puts the reset link into the log, token included. Everyone who can read the logs can take over an account for an hour.\n2. The new limit of five tries counts per address, not per account. Someone with many addresses is not slowed down at all, while an office behind one address locks itself out.\n\n**Medium**\n3. The mail says \"if you have an account\", but the page answers in 90 ms for unknown addresses and in 400 ms for known ones.\n\n**Low**\n4. The token is 32 characters from `Math.random()`; `crypto.randomBytes` is one line.\n5. `sessionDays` is 30 here and 14 in the docs.\n\n**Good**\n- Old sessions end when the password changes, and there is a test for it.\n- The error texts give nothing away.\n- The migration can be run twice.\n\nVerdict: **request changes** for 1 and 2. Numbers 3 and 4 can go into the same change since they are small. Number 5 needs a decision: which of the two is meant? I have not looked at the phone app, which has its own login page and may still show the old texts."
+    },
+    {
+      "text": "Now review the phone app's login page too.",
+      "agent": "plan",
+      "expect": "review",
+      "line": null,
+      "followUp": true,
+      "reply": "### Review of the login change\nI read the four files of the change and the two they lean on. In short: the idea is right, two things should not go out like this.\n\n**High**\n1. `reset.ts:44` puts the reset link into the log, token included. Everyone who can read the logs can take over an account for an hour.\n2. The new limit of five tries counts per address, not per account. Someone with many addresses is not slowed down at all, while an office behind one address locks itself out.\n\n**Medium**\n3. The mail says \"if you have an account\", but the page answers in 90 ms for unknown addresses and in 400 ms for known ones.\n\n**Low**\n4. The token is 32 characters from `Math.random()`; `crypto.randomBytes` is one line.\n5. `sessionDays` is 30 here and 14 in the docs.\n\n**Good**\n- Old sessions end when the password changes, and there is a test for it.\n- The error texts give nothing away.\n- The migration can be run twice.\n\nVerdict: **request changes** for 1 and 2. Numbers 3 and 4 can go into the same change since they are small. Number 5 needs a decision: which of the two is meant? I have not looked at the phone app, which has its own login page and may still show the old texts."
+    },
+    {
+      "text": "Turn the lock on in queue.yml.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "a second worker, because the first one is at 95% for most of the morning.\n\n**What I would set up**\n- `worker-2` with the same image and settings as `worker-1`, but only for the `mail` queue.\n- `worker-1` keeps `orders` and `reports`.\n- Both write to the same log, with their name in front of each line.\n\n**Why not simply a bigger machine?**\nThe mails wait behind the reports. A report takes four minutes, and during these minutes nothing else moves, however fast the machine is. Two workers end that, and the small one costs about a third of what the bigger machine would.\n\n**What can go wrong**\n1. A mail is sent twice when both workers take it. The queue library has a lock for this, but it is switched off in `queue.yml` (`lock: false`). It has to go on first.\n2. The nightly restart only knows `worker-1`. `scripts/restart.sh` needs the second name.\n3. The alarm counts workers and will ring when it sees two.\n\n**Order of work**\nFirst the lock, alone, and a day of watching. Then the second worker, the script and the alarm together. If something looks odd, stopping `worker-2` brings back today's state.\n\nNone of this is done: the agent this chat runs on may only read, so `queue.yml`, the script and the alarm are as they were this morning. The numbers come from the last seven days, Sunday left out."
+    },
+    {
+      "text": "Add a line about the two workers to the README.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "a second worker, because the first one is at 95% for most of the morning.\n\n**What I would set up**\n- `worker-2` with the same image and settings as `worker-1`, but only for the `mail` queue.\n- `worker-1` keeps `orders` and `reports`.\n- Both write to the same log, with their name in front of each line.\n\n**Why not simply a bigger machine?**\nThe mails wait behind the reports. A report takes four minutes, and during these minutes nothing else moves, however fast the machine is. Two workers end that, and the small one costs about a third of what the bigger machine would.\n\n**What can go wrong**\n1. A mail is sent twice when both workers take it. The queue library has a lock for this, but it is switched off in `queue.yml` (`lock: false`). It has to go on first.\n2. The nightly restart only knows `worker-1`. `scripts/restart.sh` needs the second name.\n3. The alarm counts workers and will ring when it sees two.\n\n**Order of work**\nFirst the lock, alone, and a day of watching. Then the second worker, the script and the alarm together. If something looks odd, stopping `worker-2` brings back today's state.\n\nNone of this is done: the agent this chat runs on may only read, so `queue.yml`, the script and the alarm are as they were this morning. The numbers come from the last seven days, Sunday left out."
+    },
+    {
+      "text": "What would happen to mails that are waiting while we switch?",
+      "agent": "plan",
+      "expect": "plan",
+      "line": null,
+      "followUp": true,
+      "reply": "a second worker, because the first one is at 95% for most of the morning.\n\n**What I would set up**\n- `worker-2` with the same image and settings as `worker-1`, but only for the `mail` queue.\n- `worker-1` keeps `orders` and `reports`.\n- Both write to the same log, with their name in front of each line.\n\n**Why not simply a bigger machine?**\nThe mails wait behind the reports. A report takes four minutes, and during these minutes nothing else moves, however fast the machine is. Two workers end that, and the small one costs about a third of what the bigger machine would.\n\n**What can go wrong**\n1. A mail is sent twice when both workers take it. The queue library has a lock for this, but it is switched off in `queue.yml` (`lock: false`). It has to go on first.\n2. The nightly restart only knows `worker-1`. `scripts/restart.sh` needs the second name.\n3. The alarm counts workers and will ring when it sees two.\n\n**Order of work**\nFirst the lock, alone, and a day of watching. Then the second worker, the script and the alarm together. If something looks odd, stopping `worker-2` brings back today's state.\n\nNone of this is done: the agent this chat runs on may only read, so `queue.yml`, the script and the alarm are as they were this morning. The numbers come from the last seven days, Sunday left out."
+    },
+    {
+      "text": "Correct those four lines in the guide.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "### What the guide says and what the code does\nI went through `docs/guide.md` line by line and compared each statement with the code.\n\n| Guide | Code |\n| --- | --- |\n| \"Saves every minute\" | every 30 seconds (`autosave.ts:12`) |\n| \"Up to 20 files\" | 25, and the page says 25 as well |\n| \"Supports PNG and JPG\" | also WebP since the spring |\n| \"Exports to CSV and Excel\" | CSV only; the Excel button went in version 2.1 |\n\n**Right as written:** the install steps, the section on sharing, the table of roles, the note on privacy and the address for help.\n\n**Missing from the guide**\n- The dark theme and how to turn it on.\n- What happens to a shared page when its owner leaves.\n- That deleted pages stay in the bin for 30 days. People ask support about this one every week.\n\n**Small things**\n- Two pictures show the old menu.\n- \"Fullscreen\" and \"full screen\" are both used.\n- The link to the status page goes to an address that no longer exists.\n\nThe line about Excel is the one that hurts: someone may buy the product because of it. The bin is second, since it would save support some work. Everything else can wait for the next round, and the pictures are best made once the new menu is final."
+    },
+    {
+      "text": "Write the part about deleted pages.",
+      "agent": "plan",
+      "expect": "execute",
+      "line": null,
+      "followUp": true,
+      "reply": "### What the guide says and what the code does\nI went through `docs/guide.md` line by line and compared each statement with the code.\n\n| Guide | Code |\n| --- | --- |\n| \"Saves every minute\" | every 30 seconds (`autosave.ts:12`) |\n| \"Up to 20 files\" | 25, and the page says 25 as well |\n| \"Supports PNG and JPG\" | also WebP since the spring |\n| \"Exports to CSV and Excel\" | CSV only; the Excel button went in version 2.1 |\n\n**Right as written:** the install steps, the section on sharing, the table of roles, the note on privacy and the address for help.\n\n**Missing from the guide**\n- The dark theme and how to turn it on.\n- What happens to a shared page when its owner leaves.\n- That deleted pages stay in the bin for 30 days. People ask support about this one every week.\n\n**Small things**\n- Two pictures show the old menu.\n- \"Fullscreen\" and \"full screen\" are both used.\n- The link to the status page goes to an address that no longer exists.\n\nThe line about Excel is the one that hurts: someone may buy the product because of it. The bin is second, since it would save support some work. Everything else can wait for the next round, and the pictures are best made once the new menu is final."
+    },
+    {
+      "text": "Do the same check for docs/admin.md.",
+      "agent": "plan",
+      "expect": "review",
+      "line": null,
+      "followUp": true,
+      "reply": "### What the guide says and what the code does\nI went through `docs/guide.md` line by line and compared each statement with the code.\n\n| Guide | Code |\n| --- | --- |\n| \"Saves every minute\" | every 30 seconds (`autosave.ts:12`) |\n| \"Up to 20 files\" | 25, and the page says 25 as well |\n| \"Supports PNG and JPG\" | also WebP since the spring |\n| \"Exports to CSV and Excel\" | CSV only; the Excel button went in version 2.1 |\n\n**Right as written:** the install steps, the section on sharing, the table of roles, the note on privacy and the address for help.\n\n**Missing from the guide**\n- The dark theme and how to turn it on.\n- What happens to a shared page when its owner leaves.\n- That deleted pages stay in the bin for 30 days. People ask support about this one every week.\n\n**Small things**\n- Two pictures show the old menu.\n- \"Fullscreen\" and \"full screen\" are both used.\n- The link to the status page goes to an address that no longer exists.\n\nThe line about Excel is the one that hurts: someone may buy the product because of it. The bin is second, since it would save support some work. Everything else can wait for the next round, and the pictures are best made once the new menu is final."
+    }
+  ]
+}

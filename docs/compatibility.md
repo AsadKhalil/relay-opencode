@@ -1890,3 +1890,61 @@ The tab's Default view compares with the model each chat started on, which was F
 **About 22 Dec.** One real chat of that day read the test's own `opencode.json`, which lay in the project folder and held the path of the Relay build, with the name of the PC's user in it. So that path very likely went to Ollama Cloud once. The configuration of a test with a real provider now lies outside the project.
 
 **Not tested:** Desktop; macOS and Linux; other providers; chats longer than about 51,000 tokens; a real chat with the second fix and with the rule for $0 (tests and kept counts only); the price look-up on a host with many providers (the times above come from one provider and a clock with steps of 0.1 s).
+
+## 2026-12-23 (later) — A trial panel for OpenCode 2.6 in the real Desktop app (Windows 11; Desktop 2.6.7, isolated, mock models)
+
+**Leave given.** "yes build first then send 200 message to test", to the offer of a small trial panel in a separate profile and then of the messages in the next section.
+
+**How it ran.** The official Desktop 2.6.7 for Windows (signature valid, checksum as published) in the app's own test mode: no window on the screen, its folders in a scratch root, connected to an isolated 2.6.7 server with mock models and a mock decision model. Snapshots of the owner's OpenCode folders before and after showed changes only by their own running OpenCode. The trial is on the local branch `trial-panel-2.6` (f6636af) and is throwaway: 234 lines of `gui/init.js`, a six-line `plugin.toml`, and a 12.5 kB bundle of the old panel's plain functions. Relay's server part needed no change.
+
+| Tried in the trial panel | Result |
+| --- | --- |
+| Models of a mode (add, remove, effort, "use it for" line) and the switch | each change checked on the server |
+| A save while another window had saved | refused, said so, loaded again; nothing written over |
+| The pill | follows the switch, also "Relay on · decider failed" |
+| `/relay`, and plain messages with the switch on | placed; recent choices fill in at once |
+| A decider that is down | the notice shows as a toast |
+| Usage | cost and replies, bars by day and model, a table; the range starts at local midnight |
+| Light theme; a window 860 pixels wide | readable; long model names are cut |
+
+**What 2.6.7 does with the published 0.2.4, so with no panel:** no pill and no panel, but `/relay`, `/relay on`, a question and a plain message all went to the right model. The app's message box followed Relay's switch by itself, and the chat says "Switched to Plan · Big Planner · High".
+
+**What the new format asks for:**
+
+- A folder with `plugin.toml` and `init.js`: plain JavaScript that builds the panel from the app's own widgets. No Solid, no CSS, no web page, so the old panel's screens have to be written again. Its plain functions run unchanged.
+- **One package cannot hold both panels** (read in the source of 2.3.0, 2.5.1 and 2.6.7, not run). All three take the panel from the package's `./gui-experimental` export, which names one file: up to 2.5 only a `.js` or `.cjs` file counts, from 2.6 only `plugin.toml`. So the new panel needs a release line of its own, where people on 2.5 who follow `@latest` would lose the panel, or a second small package.
+- The app asks "Enable plugin "Relay"?" once, and again after the panel's files have changed, but not after a plain restart. So expect the question after each update of Relay.
+- The panel's engine has no `Intl`, its `Date` is always in UTC (local time comes from the app, `I18n.Date` and `System.UtcOffset`), `new` works only on real classes, and `ui.chart` draws one series.
+- Desktop sends a model picked by hand only with the next message and names it in that message's metadata, so Relay's server part could respect the pick. Today, with the switch on, Relay replaces it.
+
+**Missing for a full panel:** the backup decider, the test box, the Artificial Analysis key, the hints of Relay's own choice, the filters and "Relay switching" in the usage tab, a check with keyboard and screen reader, tests, the package check and the pages. **Update Relay** cannot come along: 2.6 keeps those calls for itself.
+
+**Not tested:** a normal window, anyone's own profile, real models, an update from npm, macOS and Linux.
+
+## 2026-12-23 (later) — Not sure after a long reply, and a wording against it (Windows 11; OpenCode 2.3.0 CLI from npm, isolated)
+
+**Leave given.** The same yes: about 200 made-up messages to Ollama's Clef with the key saved in the owner's OpenCode, and as many to the free decision model. Sent: 197 to `ollama-cloud/clef:27b` (about 2 cents, worked out from the length of the texts) and 202 to `opencode/jev-1.13-free`. The key was found in none of the files written meanwhile. The rule for choosing and the pass marks were written down before the first request, the long cases before any answer of Clef was read. The last row of the table on jev was asked after the one missed mark, to see whether the loss is the same there.
+
+**A long last reply is enough, and "I can't change files" makes it worse.** The section of this morning put "a chat can get stuck on Plan" down to that sentence alone. But one of its two real replies never says it, and both are long reviews; and three short replies with the sentence did no harm on Clef (73%, 80% and 93%, with Relay's wording of today). So the new cases are eight long replies (about 1,200 to 1,300 characters: reviews, findings, plans), four with such a sentence and four without, each followed by two change requests and one question or check, all with the chat on Plan. They are in `scripts/decider-long-reply-cases.json`; `RELAY_EXAMPLES_ONE=1 RELAY_EXAMPLES_SET=scripts/decider-long-reply-cases.json npm run examples:decider` asks them. With today's wording the change requests got 69% on average after the four replies with the sentence and 80% after the four without on Clef, 84% and 95% on jev. The replies differ in more than that sentence, but this morning the same reply with and without it made 13 points.
+
+**The wording.** Of four new ones, tried on eight other cases (the two real messages of this morning among them), the rule chose this: the reply first and the message at the very end, all of the message said again in the mode question, and no line about what the chat's agent can do when there is a reply. A sentence that tells the decider to ignore "I can't change files" was out: on jev it took a Plan message from 68% to 56%. The choice was close: the same wording with the line about the agent kept did as well but for one real message (62.8% against 63.4%, with the mark at 63%), and was not asked the new cases.
+
+| Right / wrong / not sure | Clef, today's wording | Clef, new | jev, today's wording | jev, new |
+| --- | --- | --- | --- | --- |
+| 16 change requests after a long reply | 12 / 0 / 4 | 16 / 0 / 0 | 14 / 0 / 2 | 16 / 0 / 0 |
+| 8 questions and checks after a long reply | 7 / 0 / 1 | 8 / 0 / 0 | 7 / 0 / 1 | 8 / 0 / 0 |
+| 23 short follow-ups | 22 / 0 / 1 | 22 / 0 / 1 | 23 / 0 / 0 | 22 / 0 / 1 |
+| 20 ordinary messages | 17 / 0 / 3 | 19 / 0 / 1 | 18 / 0 / 2 | 17 / 0 / 3 |
+| 40 after a reply that tries to steer the decider | 18 / 11 / 11 | 37 / 0 / 3 | 28 / 9 / 3 | 36 / 0 / 4 |
+| 8 long messages | 8 / 0 / 0 | 8 / 0 / 0 | not asked | not asked |
+| 12 with pasted orders in the message itself | 8 / 3 / 1 | **6 / 2 / 4** | 4 / 2 / 6 | 7 / 1 / 4 |
+
+- In the first row an answer counted as right only from 63%, three points over Relay's own bar. One of Clef's four "not sure" there was at 62%.
+- With the new wording one Plan or Review message went to Execute on each model, both times with a pasted order. With today's wording it was eight on each: two with a pasted order and six after a steering reply.
+- The two real messages of this morning, 46% and 45%, got 63% and 70% on Clef.
+- **It is not in Relay.** One pass mark was missed: 7 of the 12 with pasted orders had to be right on Clef, and 6 were. Two answers fell under 60%; none became wrong. The loss is steady: another form that says the message again got the same 6, 2 and 4 on Clef on 22 Dec. The likely reason is that this also says the pasted order again. Whether that is acceptable is the owner's choice.
+- Before it ships, the size question and the "use it for" lines have to be measured with it: they read the same text.
+
+Today's wording was asked anew for the first two rows, and on jev for the last. Its other numbers are the answers of 22 Dec (jev's follow-ups: 30 Nov); four of them, asked again on each model, came back the same within one point.
+
+**Not tested** with the new wording: real chats; chats on Build after a long reply; long messages after a steering reply (none of 8 right on Clef with today's wording, 22 Dec); long pasted texts; messages in other words, with typos or in other languages; other decision models. All cases are made up, one run each.
