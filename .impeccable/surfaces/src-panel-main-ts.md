@@ -1,13 +1,13 @@
 ---
 version: 1
-slug: "src-gui-tsx"
-primary_target: "src/gui.tsx"
-related_targets: ["src/gui-usage.tsx","src/gui-styles.ts"]
+slug: "src-panel-main-ts"
+primary_target: "src/panel/main.ts"
+related_targets: ["src/panel/models.ts","src/panel/usage.ts","src/panel/board.ts"]
 ---
 
 ## Scope
 
-Relay's two OpenCode Desktop side panels: Relay (380 px, setup) and Relay usage (420 px, cost). Mode: Operate. Users: the owner daily and first-time npm installers. Main job: set up models per mode; return visits check cost. Feels wrong: walls of small grey text, numbers hidden behind clicks.
+Relay's two OpenCode Desktop side panels: Relay (opens 380 px wide, setup) and Relay usage (opens 420 px wide, cost), since 0.3 in the widgets of OpenCode 2.6. Mode: Operate. Users: the owner daily and first-time npm installers. Main job: set up models per mode; return visits check cost. Feels wrong: walls of small grey text, numbers hidden behind clicks.
 
 ## Direction contract
 

@@ -728,56 +728,16 @@
     },
     "shadows": [
       {
-        "name": "strip-lift-day",
-        "value": "0 1px 0 rgba(27,29,32,.07), 0 1px 3px rgba(27,29,32,.12)",
-        "purpose": "Every paper surface in day: strips, cost strip, model rack, log lines, usage tiles, plate and rows."
-      },
-      {
-        "name": "strip-lift-night",
-        "value": "0 1px 0 rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.35)",
-        "purpose": "The same surfaces at night."
-      },
-      {
-        "name": "input-focus-ring",
-        "value": "0 0 0 3px color-mix(in srgb, var(--rl-plan) 20%, transparent)",
-        "purpose": "A text input or select on focus, with a plan-blue border."
-      },
-      {
-        "name": "note-ring",
-        "value": "inset 0 0 0 1px color-mix(in srgb, var(--c) 38%, transparent)",
-        "purpose": "A note's edge in its status colour."
-      },
-      {
-        "name": "key-cap-rule",
-        "value": "inset 0 -1px 0 var(--rl-rule)",
-        "purpose": "The underline of a kbd."
+        "name": "raised",
+        "value": "raised",
+        "purpose": "OpenCode's own shadow, on every paper surface: strips, cost strip, model rack, log lines, usage tiles, plate and rows."
       }
     ],
     "motion": [
       {
-        "name": "ease-out-expo",
-        "value": "cubic-bezier(.16,1,.3,1)",
-        "purpose": "The board's one curve: strips arriving and being pulled."
-      },
-      {
-        "name": "strip-arrive",
-        "value": "rl-slide-in .28s cubic-bezier(.16,1,.3,1); from translateX(32px) opacity .3",
-        "purpose": "A strip just added slides into its bay; only under prefers-reduced-motion: no-preference."
-      },
-      {
-        "name": "strip-pull",
-        "value": "transform .2s cubic-bezier(.16,1,.3,1); translateX(10px)",
-        "purpose": "An unavailable strip is pulled out of its holder."
-      },
-      {
-        "name": "disclosure-turn",
-        "value": "transform .15s; rotate(90deg)",
-        "purpose": "Drawer and fine-print chevrons when opened."
-      },
-      {
-        "name": "cost-go-fill",
-        "value": "background .15s, color .15s",
-        "purpose": "The cost strip's Usage cell filling on hover."
+        "name": "enter",
+        "value": "slide-left fade",
+        "purpose": "OpenCode's own motion, for a strip that was just added."
       }
     ]
   },
@@ -868,7 +828,7 @@
     "rules": [
       {
         "name": "The Four Holders Rule",
-        "body": "On the board, blue, amber, green and violet mean Plan, Execute, Review and the decider. They reach a strip, slot block, bay heading, stamp, tag, empty slot or link only through `data-mode` and `--code`, `--code-ink`, `--code-text`; a component that hard-codes a holder colour breaks when the mode or the light changes.",
+        "body": "On the board, blue, amber, green and violet mean Plan, Execute, Review and the decider. They reach a strip, slot block, bay heading, stamp, tag, empty slot or link only through the name of the mode; a part that hard-codes a holder colour breaks when the mode or the light changes.",
         "section": "colors"
       },
       {
@@ -878,7 +838,7 @@
       },
       {
         "name": "The Two Lights Rule",
-        "body": "Every colour has a day value on `.rl` and a night value on `.rl[data-light=night]`. The light follows OpenCode Desktop's background lightness (else the system setting); the colours stay Relay's own. The R badge is the only component that carries literal colours.",
+        "body": "Every colour has a value in `DAY` and one in `NIGHT`. The light is OpenCode Desktop's own (`view.dark`); the colours stay Relay's. The R badge is the only component that carries literal colours.",
         "section": "colors"
       },
       {
@@ -898,12 +858,12 @@
       },
       {
         "name": "The Shared Template Rule",
-        "body": "A strip is a five-column grid: 24px slot block, flexible call sign, 66px price, 38px index, 36px context, 6px apart. The legend row above the bays uses the same template, so its heads stand over every bay's fields. Anything new that shows a model's figures joins this template.",
+        "body": "A strip has five columns: 24px slot block, flexible call sign, 66px price, 46px index, 36px context, 6px apart (`WIDE` in `src/panel/board.ts`). The legend row above the bays uses the same template, so its heads stand over every bay's fields. Anything new that shows a model's figures joins this template.",
         "section": "layout"
       },
       {
         "name": "The One Lift Rule",
-        "body": "Paper gets `--rl-lift` and nothing else. A strip never gets a shadow of its own, and a bay or drawer never gets one at all.",
+        "body": "Paper gets the app's `raised` shadow and nothing else. A strip never gets a shadow of its own, and a bay or drawer never gets one at all.",
         "section": "elevation"
       },
       {
@@ -913,20 +873,20 @@
       }
     ],
     "dos": [
-      "**Do** put any new model row on a paper strip in the shared template (24px slot, flexible call sign, 66px, 38px, 36px; 6px apart) with 1px rule-coloured field rules.",
-      "**Do** colour a mode only through `data-mode` and `--code`, `--code-ink`, `--code-text`: the `-text` variant for text on paper, the `-ink` variant for text on a fill.",
+      "**Do** put any new model row on a paper strip in the shared template (24px slot, flexible call sign, 66px, 46px, 36px; 6px apart) with 1px rule-coloured field rules.",
+      "**Do** colour a mode only through its name, `c[mode]` in `src/panel/board.ts`: the third value for text on paper, the second for text on a fill.",
       "**Do** print every figure in the monospace stack with tabular figures, right-aligned; print estimates italic in third ink and mark borrowed prices with \"*\".",
-      "**Do** give every new colour a day value on `.rl` and a night value on `.rl[data-light=night]`, and look at it in both lights.",
-      "**Do** end each bay with an empty slot (dashed 1.5px, holder at 60%), and fill it solid only for the one step the person must take next.",
-      "**Do** keep one rule per selector in `panelCss` (`tests/gui-styles.test.ts`), with every selector scoped under `.rl`.",
-      "**Do** run entrance motion only under `prefers-reduced-motion: no-preference`, on `cubic-bezier(.16,1,.3,1)`, in 0.28s or less."
+      "**Do** give every new colour a value in both `DAY` and `NIGHT` (`src/panel/board.ts`), and look at it in both lights (`npm run lab:panel`).",
+      "**Do** end each bay with an empty slot (a 1.5px border in the holder), and fill it only for the one step the person must take next.",
+      "**Do** use the app's own lists, fields, buttons, icons and shadow; draw only what it does not have (`src/panel/board.ts`).",
+      "**Do** use only the app's own entrance motion (`enter`), and only for a strip that was just added."
     ],
     "donts": [
       "**Don't** wrap settings in rounded cards with grey hint paragraphs; explanation is one line, a bay blurb, or folded fine print.",
-      "**Don't** load a web font or an icon font, or use text glyphs as icons; draw icons as 16-unit SVG paths at 1.6 stroke.",
+      "**Don't** load a web font or an icon font, or use text glyphs as icons; take the app's icons.",
       "**Don't** give a chart series or a decoration a holder hue (blue, amber, green, violet).",
       "**Don't** take colours from OpenCode's theme; read only whether it is light or dark.",
-      "**Don't** put literal white on a holder fill; plan blue is light at night, and only the `-ink` token keeps text on it legible.",
+      "**Don't** put literal white on a holder fill; plan blue is light at night, and only a holder's second value keeps text on it legible.",
       "**Don't** round paper beyond 3px or controls beyond 4px, and don't give a strip a shadow of its own.",
       "**Don't** change the name \"Relay\" or the R badge."
     ]

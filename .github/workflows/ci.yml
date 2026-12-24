@@ -27,12 +27,17 @@ jobs:
       - run: npm run build
       - run: node scripts/check-package.mjs
 
-  # The packed plugin in a real, isolated OpenCode 2.3.0 server with a mock model (scripts/smoke-host-model.mjs), on each system.
+  # The packed plugin in a real, isolated OpenCode server with a mock model (scripts/smoke-host-model.mjs), on each system. OpenCode 2.3.0 cannot
+  # show the side panel of 0.3, but must load the rest.
   smoke:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        opencode: ['2.6.7']
+        include:
+          - os: ubuntu-latest
+            opencode: '2.3.0'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -43,12 +48,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Get the OpenCode 2.3.0 binary for this system
+      - name: Get the OpenCode binary for this system
         shell: bash
+        env:
+          VERSION: ${{ matrix.opencode }}
         run: |
           platform=$(node -p "({ darwin: 'darwin', linux: 'linux', win32: 'windows' })[process.platform]")
           name="@opencode/cli-$platform-$(node -p process.arch)"
-          npm install --prefix "$RUNNER_TEMP/opencode" --ignore-scripts --no-save --no-audit --no-fund "$name@2.3.0"
+          npm install --prefix "$RUNNER_TEMP/opencode" --ignore-scripts --no-save --no-audit --no-fund "$name@$VERSION"
           bin="$RUNNER_TEMP/opencode/node_modules/$name/bin/opencode"
           if [ "$platform" = windows ]; then bin="$bin.exe"; fi
           "$bin" --version

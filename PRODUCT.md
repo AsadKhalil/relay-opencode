@@ -23,17 +23,17 @@ Relay routes inside the person's own OpenCode chat, one message at a time, acros
 
 ## Operating Context
 
-- **The panels.** "Relay" is an OpenCode Desktop side panel, 380 px wide, opened with **Open Relay** in the command palette or from the pill. "Relay usage" is a second side panel, 420 px wide, opened with **Open usage**.
+- **The panels.** "Relay" is an OpenCode Desktop side panel that opens 380 px wide, with **Open Relay** in the command palette or from the pill. "Relay usage" is a second side panel that opens 420 px wide, from the cost strip or with **Open Relay usage**. The person can drag both wider.
 - **In the chat.** `/relay <message>` places one message; `/relay on` and `/relay off`, or the pill above the chat box, place every message of one chat. A model the person picks in the terminal app turns Relay off in that chat. The terminal app has `/relay-stats`, and short notices in place of the pill.
 - **Setup.** For each of Plan, Execute and Review: one or more models, each with an effort and an optional "use it for" line. One decision model (the decider), with a box to try a sample message, and an optional backup decider asked when the decider gives no answer. An optional Artificial Analysis key for prices and the index.
 - **Choosing a model** happens in a table of every model OpenCode offers (often 100+), compared by price per 1M tokens, context size and intelligence index.
 
 ## Capabilities and Constraints
 
-- **What the side panel holds (all of it must keep working):** the three modes with their chosen models, effort, "use it for" lines, a line of price, index and context, and Relay's own part for each model ("big work", "small work"); the "Add a model" table with search, provider filter and order (provider, price, context, index), a price marked `*` when borrowed, a hint where there is no index; the decider card with the test box, the last choice and the privacy note; Usage (a button to the usage tab); the Artificial Analysis key; Recent choices; Review rules; the model count, the Relay version and Refresh.
+- **What the side panel holds (all of it must keep working):** the three modes with their chosen models, effort, "use it for" lines, a line of price, index and context, and Relay's own part for each model ("big work", "small work"); the "Add a model" table with search, provider filter and order (provider, price, context, index), a price marked `*` when borrowed, a hint where there is no index; the decider card with the test box, the last choice and the privacy note; the cost strip (7-day spend, tokens and replies; it opens the usage tab); the Artificial Analysis key; Recent choices; Review rules; the model count, the Relay version and Refresh.
 - **What the usage tab holds:** range (today, 7, 30, 90 days), Spent and Tokens, a chart by day split by model, By model, search and filters, the records list with Show more, and the older totals.
 - **The pill** above each chat box: Relay on or off for that chat, its last choice, and a warning when no decider is chosen, the decider did not answer, or the backup decider answered instead.
-- **Technology:** Solid, rendered through OpenCode Desktop's plugin GUI API (`@opencode/plugin/gui`), bundled with Vite. The styles are one CSS string scoped under `.rl` (`src/gui-styles.ts`); there is no CSS pipeline. The panel bundle may not import from `node:`.
+- **Technology:** since 0.3 OpenCode 2.6's own panel engine (Psychoscript, `@opencode/ui`): plain JavaScript that builds the panel from the app's widgets, bundled with esbuild (`scripts/build-panel.ts`). No web page, no CSS, no `Intl`, and a clock that is always UTC. It needs OpenCode 2.6.4. The panel bundle may not import from `node:`.
 - **Theme:** following OpenCode's own theme colours is not required (owner, 26 Nov 2026). The panel must still read well in OpenCode Desktop's light and dark themes.
 - **Truth rules:** prices are exact USD; a $0 listing reads "$0 or not listed" unless the model is free by its name; a borrowed price names its source; an index hint is a bound or a range, never a plain number.
 - **Terms:** Plan, Execute, Review (the modes); decider or decision model; effort; "use it for" line; Relay on and off; index (the Artificial Analysis Intelligence Index).
@@ -45,7 +45,7 @@ Relay routes inside the person's own OpenCode chat, one message at a time, acros
 
 ## Evidence on Hand
 
-- Screenshots of the earlier panel: `docs/images/` (18 Nov 2026).
+- Pictures of the panel: `docs/images/` (OpenCode Desktop 2.6.7, 23 Dec 2026, made-up providers and history).
 - Real measurements: `docs/compatibility.md` (cost runs, price and index coverage on the owner's 123 models).
 - No testimonials, ratings or user numbers exist; npm downloads are mostly automated. None may be invented.
 

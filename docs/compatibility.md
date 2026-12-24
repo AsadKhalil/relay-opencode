@@ -1970,6 +1970,42 @@ The size question and the "use it for" question read the same text as the mode q
 
 **Not tested:** the lines, the sizes and a message at the 4,000 limit with the new wording on Clef, and what the section above lists.
 
+## 2026-12-23 (evening) — Relay 0.3: the new side panel in the real Desktop app (Windows 11; Desktop 2.6.7, isolated, mock models)
+
+**Leave given.** "delay pushing for now do all steps", to the offer of the full panel for OpenCode 2.6 as version 0.3, without releasing it.
+
+**How it ran.** As the trial of this afternoon: a copy of the official Desktop 2.6.7 in the app's own test mode, with no window and its folders in a scratch root, connected to an isolated 2.6.7 server with mock models and a mock decision model. The build was loaded from its folder, and at the end the packed file was installed with npm and used the way the README says. The usage history was made up, up to 88 days of it. `npm run lab:panel` is the small version of that setup, in this repository.
+
+| Tried | Result |
+| --- | --- |
+| The packed 0.3, first start | the app finds the panel through the server's plugin list and asks **Enable plugin "Relay"?**, naming one right: "Call server plugin RPC methods" |
+| **Not now** (or Escape) there | no command, no pill, no panel; `/relay` still places its message; the app asks again at its next start |
+| **Enable**, then **Ctrl+K** (or Ctrl+Shift+P) and **Open Relay** | the panel opens beside the chat, the pill stands above the message box |
+| Models, efforts and "use it for" lines: add, change, remove | saved, also when the tab is closed right after typing |
+| All of it with the keyboard alone | every control can be reached with Tab; Escape closes a list and goes back to where it was opened |
+| `/relay`, `/relay on`, plain messages with the switch on | placed; the app's message box, the last choice and the 7-day strip follow; the notices show as toasts |
+| The decider's test box, the backup decider, the key's hidden box (opened and cancelled only) | work |
+| A second project folder | the same settings; a change in one folder shows in the other's open panel |
+| The usage tab: 7, 30 and 90 days, filters, one model, this chat, an empty range, Relay switching | shows the made-up history |
+| Light and dark, 435 to 742 points wide | readable; long model names are cut |
+
+**Found there and fixed,** each with a test that failed first where a test can see it:
+
+- Two effort lists shared one key: the second opened beside the first strip, and Escape sent the keyboard there. Keys count for the whole window.
+- After an effort was picked, the keyboard jumped away. Escape in the model list did not close it.
+- "Saved … more" when switching had cost more: it now reads **Extra cost**.
+- The first opening said that a list could not be ranked, because the index list had not come yet.
+- On 90 days the filled "spent" bars were missing, because a day is only three points wide there.
+- The 7-day strip did not follow a new message.
+- The hint about updates named a wrong page of the app's settings.
+- Four things in the drawing: the "use it for" line hung out of its strip, the index column was too narrow, the rules between the columns were uneven, and so was the time column of Recent choices.
+
+**The host smoke passes with 0.3** (Windows, isolated, mock models): on 2.6.7 in 172 seconds, where OpenCode lists the server part, the terminal part and the panel; on 2.5.1 in 217 and on 2.3.0 in 130, where it lists the first two only and the rest works. The smoke now checks that list. In CI it is set to run with 2.6.7 on Linux, macOS and Windows and with 2.3.0 on Linux; that has not run yet.
+
+**The pictures** in `docs/images/` are cut from this app at twice the size, with providers named "anthropic-sample" and "go-sample".
+
+**Not tested:** a normal window; anyone's own profile; real models with this panel; an update from the app's settings (read in its source only: **Check for updates**, then **Update**); 2.6.4 to 2.6.6 (2.6.4 is the oldest with the version of the panel contract that Relay asks for, 1.22); macOS and Linux; a screen reader; saving a real Artificial Analysis key in this panel; the app's phone layout.
+
 ## 2026-12-23 (night) — OpenCode updates Relay by itself (Windows 11; OpenCode CLI 2.5.1 and 2.6.7 from npm, isolated; a pretend registry)
 
 What happens to someone with `relay-opencode@latest` when a new version comes out? A pretend npm registry on this PC answered for `relay-opencode` and sent every other request on to npm. OpenCode started while it named 0.2.4, and settings were saved. Then the registry named a packed build of the branch `v0.3` as 0.3.0 and `latest`, and OpenCode was started again.
