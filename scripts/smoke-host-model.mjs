@@ -7,7 +7,7 @@
 // a real switch of agent and model, what each reply took as OpenCode kept it (the model that answered, every request added up, and that
 // model's listed prices), the whole chat fitting the model, and the stay-or-go check. Last, the usage tab's answer: its ranges and Relay filter,
 // and the switching it reports for the long chat (one move to each model, the start model kept, and the Plan view named).
-// It does NOT exercise a real model or a real decider, a real cache, a helper, or the Desktop panel.
+// It does NOT exercise a real model or a real decider, a real cache, a helper, or the Desktop panel (only that OpenCode 2.6 lists it).
 import assert from 'node:assert/strict';
 import { execFile as execFileCallback, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -336,8 +336,10 @@ try {
   const listed = (await server.client.plugin.list({ location: options.location })).data.find(item => JSON.stringify(item).includes('relay-opencode'));
   note('plugin features', listed?.features);
   assert.equal(listed?.features?.tui, true, `the host does not list Relay's terminal part: ${JSON.stringify(listed)}`);
+  // And the side panel, from 2.6 on: an older host cannot read its format, and must load the rest of Relay all the same.
+  const version = (await execFile(cli, ['--version'], { timeout: 20_000, env: isolated })).stdout.trim(), [major, minor] = version.match(/\d+/g).map(Number);
+  assert.equal(!!listed.features.gui, major > 2 || minor >= 6, `the panel on ${version}: ${JSON.stringify(listed)}`);
 
-  const version = (await execFile(cli, ['--version'], { timeout: 20_000, env: isolated })).stdout.trim();
   console.log(`PASS: on stock ${version} (${process.platform}) the packed plugin loaded from node_modules; /relay with no decider sent one message to the chat's own mock model and recorded it and what its reply took; /relay on kept the switch across a restart and placed each plain message once; /relay off stopped it; with a mock decider, /relay switched the agent and the model, a chat too long for a model was not offered it, a step down that did not pay left the chat on its model, a decider with no credit left (HTTP 402) left the chat as it was and the pill said so until the next answer, a backup decider placed the message when the decider had no credit and the pill said so, and each record says what the reply took: the model that answered, every request added up, and that model's listed prices; usage by model added up every reply, the usage tab counted one switch to each model of the long chat, and the host lists Relay's terminal part`);
   for (const line of observed) console.log(`OBSERVED ${line}`);
   console.log('LIMIT: mock models and a mock decider only, so the tokens, prices and cache reads are what the mock reported, not what a provider charged; no real cache, no helper, and no Desktop panel was exercised');

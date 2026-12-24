@@ -159,6 +159,18 @@ test('switching that cost more says so, and does not call it saved', async () =>
   assert.equal(plate[plate.indexOf('EXTRA COST') + 1], '$2.62', plate.join(' | ')); assert.equal(plate.includes('SAVED'), false);
 });
 
+test('90 days: a column is about three points wide, and both what was spent and the cost without switching still show in it', async () => {
+  const columns = async (stored: Record<string, unknown>) => {
+    const app = await usage({ stored }), last = () => [...all(app.tree()).find(node => node.props.label === 'Spent and cost without switching by day')!.children.at(-1)!.children[0]!.children]
+      .map(({ props }) => `${props.fill ? 'spent' : 'without'}, ${props.pin.left + props.pin.right} narrower`);
+    const week = last(); await app.press('90 days');
+    return { week, quarter: last() };
+  };
+  assert.deepEqual(await columns(moved), { week: ['without, 0 narrower', 'spent, 4 narrower'], quarter: ['without, 0 narrower', 'spent, 0 narrower'] });
+  const more = await columns(record(TODAY, { model: 'p/big', costByPrice: '2.8', again: 0, relay: { mode: 'plan', note: null, from: 'p/small', start: 'p/small', deciderUsd: null } }));
+  assert.deepEqual(more.quarter, ['spent, 0 narrower', 'without, 0 narrower'], 'switching cost more: the lower outline comes last, or the filled bar would hide it');
+});
+
 test('without a Plan model there is nothing to compare with it, and without prices there is no plate of figures', async () => {
   const app = await usage({ stored: moved });
   assert.equal(app.can('Plan model'), false);

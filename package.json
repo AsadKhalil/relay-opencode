@@ -21,6 +21,7 @@
     "typecheck": "tsc --noEmit && tsc -p src/panel",
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && tsx scripts/build-panel.ts",
     "smoke:host:model": "node scripts/smoke-host-model.mjs",
+    "lab:panel": "node scripts/panel-lab.mjs",
     "examples:decider": "tsx scripts/decider-examples.ts",
     "prepublishOnly": "npm run typecheck && npm test && npm run build && node scripts/check-package.mjs"
   },

@@ -105,9 +105,10 @@ export function usagePanel(ctx: WindowContext, { ask, fresh, changed, placeOf }:
       ]),
       !view.switches.length && small(b, 'Relay moved no chat in this range.'),
       chart(b, 'Spent and cost without switching by day', max ? scaleLabel('cost', max) : '', '', view.days.map(day => day.day), at => {
-        const bar = bars[at]!;
-        return { title: bar.title, bars: bar.without || bar.spent ? [ui.box({ w: 'full', h: HIGH }, [
-          bar.without > 0 && ui.box({ pin: { left: 0, right: 0, bottom: 0 }, h: high(bar.without, max), border: b.c.series[0], borderWidth: 1.25 }), bar.spent > 0 && ui.box({ pin: { left: 2, right: 2, bottom: 0 }, h: high(bar.spent, max), fill: blue })])] : [] };
+        // On 90 days a column is about three points wide: a margin would leave nothing of the filled bar. The lower of the two comes last, so neither hides the other.
+        const bar = bars[at]!, side = bars.length > 40 ? 0 : 2;
+        const without = bar.without > 0 && ui.box({ pin: { left: 0, right: 0, bottom: 0 }, h: high(bar.without, max), border: b.c.series[0], borderWidth: 1.25 }), spent = bar.spent > 0 && ui.box({ pin: { left: side, right: side, bottom: 0 }, h: high(bar.spent, max), fill: blue });
+        return { title: bar.title, bars: without || spent ? [ui.box({ w: 'full', h: HIGH }, bar.spent > bar.without ? [spent, without] : [without, spent])] : [] };
       }),
       legend(b, [{ name: 'without switching', mark: dot({ border: b.c.series[0], borderWidth: 1.5 }) }, { name: 'spent', mark: dot({ fill: blue }) }]),
       ...(rows.length ? [heading(b, 'Switches to each model'), ui.col({ w: 'full', gap: 4, role: 'list' }, rows.map(row => ui.row({ key: row.model, w: 'full', gap: 8, align: 'center', role: 'listitem', help: row.model }, [
