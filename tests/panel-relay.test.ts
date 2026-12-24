@@ -73,6 +73,7 @@ test('the list of models can be searched, filtered and ordered, and says how man
   await app.type('Search models', 'nothing like it'); assert.ok(app.sees('No model matches. Try fewer words, or All providers.'));
   await app.key('Search models', 'Escape');
   assert.equal(app.names('field').includes('Search models'), false, 'Escape closes the list');
+  assert.equal(app.focused(), 'Add a model to Plan', 'and the keyboard is back on what opened it');
   await app.press('Add a model to Plan');
   assert.deepEqual([app.value('Search models'), adds().length], ['', 3], 'it starts afresh');
 });
@@ -91,7 +92,9 @@ test('adding a model takes the default effort first, then each effort that is no
 test('an effort is changed on the strip, and one that is taken is not offered', async () => {
   const app = await relay({ stored: settings({ modes: { ...NONE, plan: [choice('big', 'high', 'hard design'), choice('big')] } }) });
   assert.deepEqual(app.options('Effort for big at high in Plan'), ['low', 'high'], 'the default is on the other strip');
+  const strips = () => all(app.tree()).filter(node => node.props.role === 'listitem').map(node => node.props.key), before = strips();
   await app.pick('Effort for big at high in Plan', 'low');
+  assert.deepEqual(strips(), before, 'the strip stays the same one for the app, so the keyboard stays on it');
   assert.deepEqual(saved(app).modes.plan, [choice('big', 'low', 'hard design'), choice('big')], 'the line goes along');
   assert.equal(app.value('What big at low is for in Plan'), 'hard design');
 });
@@ -223,6 +226,17 @@ test('the cost strip adds up seven days, marks borrowed prices, and opens the us
   assert.ok(app.sees('$2.12*') && app.sees('2M'));
   await app.press('Open Relay usage');
   assert.equal(app.state('usage'), 'visible');
+});
+
+test('the cost strip counts a reply once its chat is done', async () => {
+  const app = await relay({ stored: record('2026-11-24T10:00:00.000Z') });
+  assert.ok(app.texts().includes('$1.06'));
+  await app.work('ses-1', true);
+  for (const [key, value] of Object.entries(record('2026-11-24T20:29:00.000Z'))) app.data.set(key, value);
+  const asked = app.asked('getUsageLog').length;
+  await app.work('ses-1', false); await app.pass(2500);
+  assert.ok(app.texts().includes('$2.12'), app.texts().join(' | '));
+  assert.equal(app.asked('getUsageLog').length, asked + 1, 'one call for a reply');
 });
 
 test('recent choices: a line each, newest first, with the whole sentence behind it', async () => {

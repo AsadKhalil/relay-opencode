@@ -153,6 +153,12 @@ test('Relay switching: what it moved, what that cost, and what the same replies 
   assert.equal(app.asked('getUsageLog').length, 1);
 });
 
+test('switching that cost more says so, and does not call it saved', async () => {
+  const app = await usage({ stored: record(TODAY, { model: 'p/big', costByPrice: '2.8', again: 0, relay: { mode: 'plan', note: null, from: 'p/small', start: 'p/small', deciderUsd: null } }) });
+  const plate = app.texts().slice(app.texts().indexOf('RELAY SWITCHING'));
+  assert.equal(plate[plate.indexOf('EXTRA COST') + 1], '$2.62', plate.join(' | ')); assert.equal(plate.includes('SAVED'), false);
+});
+
 test('without a Plan model there is nothing to compare with it, and without prices there is no plate of figures', async () => {
   const app = await usage({ stored: moved });
   assert.equal(app.can('Plan model'), false);

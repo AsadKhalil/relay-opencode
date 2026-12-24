@@ -101,7 +101,7 @@ export function usagePanel(ctx: WindowContext, { ask, fresh, changed, placeOf }:
     return [
       ui.col({ w: 'full', radius: 3, border: b.c.rule, clip: 3 }, [
         tiles(b, [b.cell('Switches', grouped(view.switches.reduce((sum, item) => sum + item.count, 0))), b.cell('Spent', money(view.spent))]), ui.box({ w: 'full', h: 1, fill: b.c.rule }),
-        tiles(b, [b.cell('Without switching', money(view.without)), b.cell('Saved', saved.more ? `${saved.amount} more` : `${saved.amount}${saved.percent === null ? '' : ` · ${saved.percent}%`}`)]),
+        tiles(b, [b.cell('Without switching', money(view.without)), b.cell(saved.more ? 'Extra cost' : 'Saved', `${saved.amount}${saved.more || saved.percent === null ? '' : ` · ${saved.percent}%`}`)]),
       ]),
       !view.switches.length && small(b, 'Relay moved no chat in this range.'),
       chart(b, 'Spent and cost without switching by day', max ? scaleLabel('cost', max) : '', '', view.days.map(day => day.day), at => {
@@ -125,8 +125,8 @@ export function usagePanel(ctx: WindowContext, { ask, fresh, changed, placeOf }:
     const read = add(total => total.input + total.cacheRead + total.cacheWrite), written = add(total => total.output + total.reasoning), filtered = narrowed() || filters.search;
     /** "All …", or one value that the range has. */
     const pick = (name: string, all: string, values: readonly string[], now: string | null, set: (next: string | null) => void, label = (item: string) => item) =>
-      ui.select({ key: name, label: name, value: now ?? '*', options: [{ value: '*', label: all }, ...values.map(item => ({ value: item, label: label(item) }))], onChange: event => set(event.value === '*' ? null : event.value!) });
-    const one = <T extends string>(name: string, items: readonly (readonly [T, string])[], now: T, set: (next: T) => void) => ui.select({ key: name, label: name, value: now, options: items.map(([item, label]) => ({ value: item, label })), onChange: event => set(event.value as T) });
+      ui.select({ key: `relay-usage-${name}`, label: name, value: now ?? '*', options: [{ value: '*', label: all }, ...values.map(item => ({ value: item, label: label(item) }))], onChange: event => set(event.value === '*' ? null : event.value!) });
+    const one = <T extends string>(name: string, items: readonly (readonly [T, string])[], now: T, set: (next: T) => void) => ui.select({ key: `relay-usage-${name}`, label: name, value: now, options: items.map(([item, label]) => ({ value: item, label })), onChange: event => set(event.value as T) });
     const turn = (name: string) => () => { if (!open.delete(name)) open.add(name); changed.Fire(); };
     return [
       tiles(b, [

@@ -52,8 +52,11 @@ class Editor {
 /** The widgets as plain objects. A container takes `(props, children)` or `(style, props, children)`; what is null or false is left out. */
 const flat = (children: unknown): Node[] => (Array.isArray(children) ? children.flat(Infinity) : []).filter(child => child !== null && child !== undefined && child !== false)
   .map(child => typeof child === 'object' ? child as Node : { type: 'text', props: {}, children: [], text: String(child) });
-const container = (type: string) => (style: object, props?: object | unknown[], children?: unknown[]): Node =>
-  ({ type, props: Array.isArray(props) ? { ...style } : { ...style, ...props }, children: flat(Array.isArray(props) ? props : children), text: '' });
+const container = (type: string) => (style: object, props?: object | unknown[], children?: unknown[]): Node => {
+  const node = { type, props: Array.isArray(props) ? { ...style } : { ...style, ...props }, children: flat(Array.isArray(props) ? props : children), text: '' };
+  if (type === 'col' && node.children.some(child => child.type === 'field' && child.props.variant === 'bare')) throw new Error('a bare field in a column counts as no height and hangs out of it (2.6.7): put it in a row');
+  return node;
+};
 const leaf = (type: string) => (props: Record<string, any> = {}): Node => ({ type, props, children: [], text: type === 'button' ? props.text ?? '' : '' });
 const widgets = {
   ...Object.fromEntries(['box', 'row', 'col', 'frame'].map(type => [type, container(type)])),
@@ -139,7 +142,7 @@ export async function openApp(options: Options = {}) {
   // ---- the window ----
   const events = new Map<string, Signal>(), routedChanged = new Signal(), sessionChanged = new Signal();
   const panels = new Map<string, any>(), commands = new Map<string, any>(), states = new Map<string, Map<string, string>>(), memos = new Map<string, { version: unknown; node: Node | null }>();
-  let pill: any = null;
+  let pill: any = null, focus: string | null = null;
   const toasts: string[] = [], dialogs: Record<string, any>[] = [], replies: (string | null)[] = [];
   const statesOf = (chat: string) => { let found = states.get(chat); if (!found) states.set(chat, found = new Map()); return found; };
   const propsOf = () => ({ sessionId: routed!.id, directory: routed!.directory, active: true, placement: 'side', width: 435, height: 900 });
@@ -154,7 +157,7 @@ export async function openApp(options: Options = {}) {
   const services = {
     Server: { RpcAsync, OnEvent: (name: string) => { let found = events.get(name); if (!found) events.set(name, found = new Signal()); return found; }, Connected: new Signal() },
     Sessions: { Get: (id: string) => chats.get(id) ?? null, Routed: () => routed, RoutedChanged: routedChanged, Changed: sessionChanged },
-    Layout: { OpenPanel, ClosePanel, TogglePanel: (id: string) => statesOf(routed!.id).get(id) === 'visible' ? ClosePanel(id) : OpenPanel(id), PanelState: (id: string, chat?: string) => statesOf(chat ?? routed!.id).get(id) ?? 'closed' },
+    Layout: { OpenPanel, ClosePanel, TogglePanel: (id: string) => statesOf(routed!.id).get(id) === 'visible' ? ClosePanel(id) : OpenPanel(id), PanelState: (id: string, chat?: string) => statesOf(chat ?? routed!.id).get(id) ?? 'closed', Focus: (key: string) => { focus = key; } },
     Dialog: { PromptAsync: async (spec: Record<string, any>) => { dialogs.push(spec); return replies.shift() ?? null; } },
     Toast: { Info: toast('info'), Success: toast('success'), Error: toast('error') },
     System: { Now: () => now, UtcOffset: () => offset },
@@ -191,6 +194,10 @@ export async function openApp(options: Options = {}) {
     } };
     const node = panels.get(id).render(view, propsOf()) as Node;
     for (const item of all(node)) { const named = item.children.flatMap(child => child.props.key ? [child.props.key] : []); assert.equal(new Set(named).size, named.length, `keys of neighbours differ: ${named.join(', ')}`); }
+    // The app looks a list's button up in the whole window by its key alone, to open the list beside it and to give the keyboard back.
+    const lists = all(node).flatMap(item => item.type === 'select' ? [String(item.props.key)] : []);
+    assert.equal(new Set(lists).size, lists.length, `every list has a key of its own: ${lists.join(', ')}`);
+    for (const key of lists) assert.match(key, /^relay-/, 'a key that no other part of the window has');
     return node;
   };
   const shown = () => [...panels.keys()].find(id => statesOf(routed!.id).get(id) === 'visible') ?? assert.fail('a panel is open');
@@ -214,6 +221,8 @@ export async function openApp(options: Options = {}) {
       assert.ok(option && !node.props.disabled, `${label} can be picked in ${name}`); void node.props.onChange({ kind: 'change', value: option.value }); await settle();
     },
     value: (name: string) => field(name).Text(),
+    /** The control that the panel last gave the keyboard to, when it is still there. */
+    focused: () => { const node = all(draw(shown())).find(item => item.props.key === focus); return node ? nameOf(node) : null; },
     /** Types in a field and stays in it. */
     async type(name: string, text: string) { const editor = field(name); editor.Focus(); editor.SetText(text); await settle(); },
     async leave(name: string) { field(name).Blur(); await settle(); },

@@ -35,7 +35,7 @@ type Home = Place & {
 type Rated = ListedModel & { score: Score | undefined; index: number | null; borrowed: ReturnType<typeof lentOf> };
 
 const same = (a: ModelChoice, b: ModelChoice) => modelName(a) === modelName(b);
-const isModel = (choice: ModelChoice | null | undefined, model: ListedModel) => !!choice && choice.providerID === model.providerID && choice.id === model.id;
+const isModel = (choice: ModelChoice | null | undefined, model: Pick<ListedModel, 'providerID' | 'id'>) => !!choice && choice.providerID === model.providerID && choice.id === model.id;
 const lentOf = (score: Score | undefined) => score?.prices ? { ...score.prices, from: score.pricesFrom } : null;
 /** A hint's range in whole points, so it fits its column ("≈47–61"); the sentence behind it keeps the decimals. */
 const compact = (text: string) => text.includes('–') ? text.replace(/(\d+)\.\d+/g, '$1') : text;
@@ -70,20 +70,22 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
   const loadSettings = (home: Home) => part(home, 'settings', ask(home, 'getRelay'), relay => take(home, relay), failed(home));
   const loadOwn = (home: Home) => part(home, 'own', ask(home, 'getOwnChoice'), ({ modes }) => { home.own = modes; }, () => { home.own = undefined; });
   const loadRecent = (home: Home) => part(home, 'recent', ask(home, 'getRelayDecisions'), ({ decisions }) => { home.decisions = decisions; });
-  const load = (home: Home) => {
-    home.asked = true; home.refused = undefined;
+  const loadSpend = (home: Home) => {
     const now = System.Now(), week = { ...rangeOf('7d', now, System.UtcOffset(now)), search: '', provider: null, effort: null, mode: null, relay: 'any', kind: 'any', project: null };
-    void loadSettings(home); void loadOwn(home);
-    void part(home, 'models', ask(home, 'listModels'), ({ models }) => { home.models = models.filter(model => model.enabled && model.status !== 'deprecated'); }, failed(home));
-    // Asked for apart from the rest: a list that is slow or missing holds nothing up.
-    void part(home, 'scores', ask(home, 'listIntelligence'), ({ source, note, scores }) => { home.scores = { source, note, of: new Map(scores.map(score => [`${score.providerID}/${score.id}`, score])) }; }, why => { home.scores = { source: null, note: why, of: new Map() }; });
-    void part(home, 'spend', ask(home, 'getUsageLog', week), ({ totals }) => {
+    return part(home, 'spend', ask(home, 'getUsageLog', week), ({ totals }) => {
       const priced = totals.flatMap(total => total.cost === null ? [] : [parseUsd(total.cost)]), add = (count: (total: UsageTotal) => number) => short(totals.reduce((sum, total) => sum + count(total), 0));
       home.spend = {
         spent: `${priced.length ? money(formatUsd(priced.reduce((sum, usd) => sum + usd, 0n))) : totals.length ? 'no price' : '$0'}${totals.some(total => total.cost !== null && total.aaPriced) ? '*' : ''}`,
         tokens: add(total => total.input + total.output + total.reasoning + total.cacheRead + total.cacheWrite), replies: add(total => total.replies),
       };
     }, () => { home.spend = undefined; });
+  };
+  const load = (home: Home) => {
+    home.asked = true; home.refused = undefined;
+    void loadSettings(home); void loadOwn(home); void loadSpend(home);
+    void part(home, 'models', ask(home, 'listModels'), ({ models }) => { home.models = models.filter(model => model.enabled && model.status !== 'deprecated'); }, failed(home));
+    // Asked for apart from the rest: a list that is slow or missing holds nothing up.
+    void part(home, 'scores', ask(home, 'listIntelligence'), ({ source, note, scores }) => { home.scores = { source, note, of: new Map(scores.map(score => [`${score.providerID}/${score.id}`, score])) }; }, why => { home.scores = { source: null, note: why, of: new Map() }; });
     changed.Fire();
   };
 
@@ -131,9 +133,11 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
   // ---- what is pressed ----
   const turn = (name: string) => { if (!open.delete(name)) open.add(name); changed.Fire(); };
   const closeRack = () => { rack = null; changed.Fire(); };
+  /** Escape: closes the list, and gives the keyboard back to what opened it. */
+  const leaveRack = () => { const key = `relay-open-${rack}`; closeRack(); void task.wait().then(() => Layout.Focus(key)); };
   /** One list of models is open at a time, and it starts afresh. */
   const openRack = (what: Rack) => { rack = what; provider = ''; order = 'provider'; search.SetText(''); changed.Fire(); void task.wait().then(() => search.Focus()); };
-  search.KeyPressed.Connect(closeRack);
+  search.KeyPressed.Connect(leaveRack);
   /** What Relay would do with a sample message. Nothing is switched, sent or recorded. */
   const tryIt = async (home: Home) => {
     const text = sample.Text(); if (home.trying || !text.trim() || !home.relay?.settings.decider) return;
@@ -162,9 +166,9 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
   const scoreOf = (home: Home, model: ListedModel) => home.scores?.of.get(`${model.providerID}/${model.id}`);
   const rated = (home: Home) => (model: ListedModel): Rated => { const score = scoreOf(home, model); return { ...model, limit: { ...model.limit, context: model.limit.context || score?.context || 0 }, score, index: score?.index ?? null, borrowed: lentOf(score) }; };
   const noteOf = (b: Board, note: Note | undefined) => note ? b.note(note.bad ? 'bad' : 'ok', note.text) : null;
-  /** The effort of a choice: a list when the model has efforts, without those that `taken` rules out. */
-  const effortOf = (name: string, choice: ModelChoice, model: ListedModel | undefined, taken: (variant: string | null) => boolean, pick: (variant: string | null) => void) => model?.variants.length
-    ? ui.select({ key: 'effort', label: `Effort for ${name}`, value: choice.variant ?? 'default', options: [null, ...model.variants].filter(variant => variant === choice.variant || !taken(variant)).map(variant => ({ value: variant ?? 'default', label: variant ?? 'default' })), onChange: event => pick(hostVariant(event.value)) })
+  /** The effort of a choice: a list when the model has efforts, without those that `taken` rules out. `place` is its strip, whichever model is on it: the app finds a list by its key in the whole window. */
+  const effortOf = (place: string, name: string, choice: ModelChoice, model: ListedModel | undefined, taken: (variant: string | null) => boolean, pick: (variant: string | null) => void) => model?.variants.length
+    ? ui.select({ key: `relay-effort-${place}`, label: `Effort for ${name}`, value: choice.variant ?? 'default', options: [null, ...model.variants].filter(variant => variant === choice.variant || !taken(variant)).map(variant => ({ value: variant ?? 'default', label: variant ?? 'default' })), onChange: event => pick(hostVariant(event.value)) })
     : choice.variant ? ui.text(choice.variant, { size: 12 }) : null;
 
   /** The list a model is picked from: a search, a provider and an order, then one row for each model with its figures. */
@@ -174,15 +178,15 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
       const model = rows[at]!, figures = figuresOf(model, model.score, null);
       return ui.row({ w: 'full', h: ROW, gap: 6, px: 4, align: 'center', role: 'listitem' }, [
         ui.col({ grow: 1, shrink: true, minW: 0 }, [ui.text(model.name, { size: 12.5, weight: 600, color: b.c.ink, truncate: true, w: 'full' }), ui.text(`${model.providerID}${part.mark(model)}`, { size: 11.5, color: b.c.ink2, truncate: true, w: 'full' })]),
-        ...b.figures({ ...figures, facts: model.index === null ? hintText(model.score?.hint) : indexTip({ matched: model.score?.matched ?? null, from: model.score?.from ?? null, variants: model.variants }) }),
+        ui.row({ h: 28, gap: 6, align: 'stretch' }, b.figures({ ...figures, facts: model.index === null ? hintText(model.score?.hint) : indexTip({ matched: model.score?.matched ?? null, from: model.score?.from ?? null, variants: model.variants }) })),
         b.button(part.action, () => part.pick(model), { label: part.name(model), disabled: !part.can(model), help: part.tip?.(model) }),
       ]);
     };
-    return ui.frame({ key: 'rack', w: 'full', fill: b.c.paper, radius: 3, shadow: 'raised', pad: 8, gap: 6, role: 'group', label: title, keys: ['Escape'], onKey: closeRack }, [
+    return ui.frame({ key: 'rack', w: 'full', fill: b.c.paper, radius: 3, shadow: 'raised', pad: 8, gap: 6, role: 'group', label: title, keys: ['Escape'], onKey: leaveRack }, [
       ui.row({ w: 'full', gap: 6, align: 'center' }, [b.field(search, { key: 'search', label: 'Search models', placeholder: 'Search, e.g. sonnet or ollama', keys: ['Escape'] }), b.button('Done', closeRack)]),
       ui.row({ w: 'full', gap: 6, align: 'center' }, [
-        ui.select({ key: 'provider', label: 'Provider', value: provider || '*', options: [{ value: '*', label: `All providers (${all.length})` }, ...providers.map(id => ({ value: id, label: `${id} (${all.filter(model => model.providerID === id).length})` }))], onChange: event => { provider = event.value === '*' ? '' : event.value!; changed.Fire(); } }),
-        ui.select({ key: 'order', label: 'Order', value: order, options: ORDERS, onChange: event => { order = event.value as TableOrder; changed.Fire(); } }),
+        ui.select({ key: 'relay-provider', label: 'Provider', value: provider || '*', options: [{ value: '*', label: `All providers (${all.length})` }, ...providers.map(id => ({ value: id, label: `${id} (${all.filter(model => model.providerID === id).length})` }))], onChange: event => { provider = event.value === '*' ? '' : event.value!; changed.Fire(); } }),
+        ui.select({ key: 'relay-order', label: 'Order', value: order, options: ORDERS, onChange: event => { order = event.value as TableOrder; changed.Fire(); } }),
       ]),
       rows.length > 0 && ui.virtualList({ key: 'models', w: 'full', h: Math.min(RACK, rows.length * ROW), count: rows.length, estimatedRowHeight: ROW, version: `${changed.Version()} ${b.c.bay}`, rowKey: at => `${rows[at]!.providerID}/${rows[at]!.id}`, renderRow: row }),
       b.say(rows.length ? `${rows.length} of ${all.length} models` : 'No model matches. Try fewer words, or All providers.', { size: 11.5 }),
@@ -198,10 +202,10 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
     return [
       choice ? b.strip({
         key: what, mode: 'decider', slot: backup ? 'B' : 'D', slotHelp: backup ? 'The backup decider, asked when the decider gives no answer' : 'The decider', choice, off: !model, figures: model ? figuresOf(model, scoreOf(home, model), choice.variant) : null,
-        second: [effortOf(the, choice, model ?? undefined, () => false, variant => put({ ...choice, variant })), !model && b.stamp('unavailable', 'alert', GONE),
-          b.link(`${rack === what ? 'Keep this' : 'Change the'} ${what}`, 'decider', () => rack === what ? closeRack() : openRack(what)), ui.spacer()],
+        second: [effortOf(what, the, choice, model ?? undefined, () => false, variant => put({ ...choice, variant })), !model && b.stamp('unavailable', 'alert', GONE),
+          b.link(`relay-open-${what}`, `${rack === what ? 'Keep this' : 'Change the'} ${what}`, 'decider', () => rack === what ? closeRack() : openRack(what)), ui.spacer()],
         remove: b.cross(`Remove ${the} ${choice.providerID} / ${choice.id}`, () => put(null)),
-      }) : rack !== what && b.slot(backup ? 'Choose a backup decider' : 'Choose a decider', 'decider', !backup, () => openRack(what)),
+      }) : rack !== what && b.slot(`relay-open-${what}`, backup ? 'Choose a backup decider' : 'Choose a decider', 'decider', !backup, () => openRack(what)),
       ...(rack === what ? [b.say(CHEAP), rackOf(b, `Choose ${the}`, deciders, {
         action: 'Use', name: item => `Use ${item.name} from ${item.providerID} as ${the}`, can: item => !isModel(settings.decider, item) && !(backup && isModel(settings.backup, item)),
         mark: item => `${backup && isModel(settings.decider, item) ? ' · the decider' : isModel(choice, item) ? ' · in use' : ''}${cheapest === `${item.providerID}/${item.id}` ? ' · cheapest' : ''}`,
@@ -215,9 +219,10 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
     const strips = list.map((choice, at) => {
       const model = home.models && offered(home.models, choice), shown = `${choice.id}${choice.variant ? ` at ${choice.variant}` : ''}`, stamp = ownChoicePart(own, choice), line = lineOf(home, mode, choice), over = tidy(line.editor.Text()).length - USE_FOR_MAX;
       return b.strip({
-        key: modelName(choice), mode, slot: String(at + 1), slotHelp: at ? `Slot ${at + 1}` : 'First: used when no line fits', choice, off: gone(choice), arrives: added === `${mode} ${modelName(choice)}`, figures: model ? figuresOf(model, scoreOf(home, model), choice.variant) : null,
+        // The model and which of its strips this is, not its effort: a strip that keeps its key keeps the keyboard when the effort changes.
+        key: `${choice.providerID}/${choice.id} ${list.slice(0, at).filter(item => isModel(item, choice)).length}`, mode, slot: String(at + 1), slotHelp: at ? `Slot ${at + 1}` : 'First: used when no line fits', choice, off: gone(choice), arrives: added === `${mode} ${modelName(choice)}`, figures: model ? figuresOf(model, scoreOf(home, model), choice.variant) : null,
         second: [
-          effortOf(`${shown} in ${name}`, choice, model, variant => list.some(item => same(item, { ...choice, variant })), variant => editList(home, mode, items => items.map(item => same(item, choice) ? { ...item, variant } : item))),
+          effortOf(`${mode}-${at}`, `${shown} in ${name}`, choice, model, variant => list.some(item => same(item, { ...choice, variant })), variant => editList(home, mode, items => items.map(item => same(item, choice) ? { ...item, variant } : item))),
           gone(choice) && b.stamp('unavailable', 'alert', GONE), stamp ? b.stamp(stamp.replace(/^Relay: | \(.*\)$/g, ''), mode, stamp) : null,
           b.ruled(line.editor, mode, { label: `What ${shown} is for in ${name}`, placeholder: 'Use it for…', onSubmit: line.save }),
         ],
@@ -233,7 +238,7 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
       list.length > 1 && b.fold({ title, where: name, fine: mode }, open.has(fold), () => turn(fold), () => [b.say(severalModelsHint)]),
       why !== null && b.warning(why),
       mode === 'review' && b.say(checksLine(relay.checks)),
-      rack !== mode ? b.slot(`Add a model to ${name}`, mode, false, () => openRack(mode)) : rackOf(b, `Add a model to ${name}`, (home.models ?? []).map(rated(home)), {
+      rack !== mode ? b.slot(`relay-open-${mode}`, `Add a model to ${name}`, mode, false, () => openRack(mode)) : rackOf(b, `Add a model to ${name}`, (home.models ?? []).map(rated(home)), {
         action: 'Add', name: model => `Add ${model.name} from ${model.providerID} to ${name}`, can: model => nextEffort(list, model) !== undefined,
         mark: model => `${model.capabilities.tools ? '' : ' · no tools'}${inList(model) ? ' · in the list' : ''}`, tip: model => inList(model) ? 'Adds it once more, with another effort' : undefined,
         // It goes in with the default effort, or with the first effort that is not in the list yet; the effort is changed on its strip.
@@ -255,11 +260,11 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
   const logOf = (b: Board, decisions: readonly Decision[]) => {
     const today = I18n.Date(System.Now(), 'monthDayYear'), columns = (cells: UiNode[], more: UiBoxProps) => ui.row({ w: 'full', gap: 8, align: 'center', ...more }, cells);
     return b.paper({ gap: 5, role: 'list', label: 'Recent choices' }, [
-      columns([b.label('when', { w: 44 }), b.label('mode', { w: 58 }), b.label('model', { grow: 1 }), b.label('sure', { w: 34, textAlign: 'end' }), b.label('reply', { w: 60, textAlign: 'end' })], {}),
+      columns([b.label('when', { w: 58 }), b.label('mode', { w: 58 }), b.label('model', { grow: 1 }), b.label('sure', { w: 34, textAlign: 'end' }), b.label('reply', { w: 60, textAlign: 'end' })], {}),
       ...decisions.map((item, at) => {
         const time = Date.parse(item.at), line = `${I18n.Date(time, 'monthDayTime')} · ${recentLine(item)}`, cost = item.reply?.total?.costUsd ?? item.reply?.costUsd;
         return columns([
-          b.print(I18n.Date(time, I18n.Date(time, 'monthDayYear') === today ? 'time' : 'monthDay'), { w: 44, color: b.c.ink2 }), ui.row({ w: 58 }, [b.tag(item.mode ? modeLabel(item.mode) : 'none', item.mode)]),
+          b.print(I18n.Date(time, I18n.Date(time, 'monthDayYear') === today ? 'time' : 'monthDay'), { w: 58, color: b.c.ink2 }), ui.row({ w: 58 }, [b.tag(item.mode ? modeLabel(item.mode) : 'none', item.mode)]),
           ui.text(item.model ? item.model.slice(item.model.indexOf('/') + 1) : item.note ?? (item.kind === 'helper' ? 'left as it was' : 'nothing switched'), { size: 12, color: b.c.ink, grow: 1, shrink: true, truncate: true }),
           b.print(item.confidence === null ? '—' : `${Math.round(item.confidence * 100)}%`, { w: 34, textAlign: 'end' }), b.print(cost ? `$${cost}` : '—', { w: 60, textAlign: 'end', truncate: true }),
         ], { key: `${item.at} ${at}`, role: 'listitem', label: line, help: line });
@@ -289,7 +294,7 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
           b.fold({ title: sends, fine: 'decider' }, open.has('sends'), () => turn('sends'), () => [b.say(privacyNote(told, backup))]),
         ]),
         costStrip(b, home.spend),
-        ui.row({ w: 'full', pl: 38, pr: 16, gap: 6 }, [b.label('model', { grow: 1 }), b.label('$/M in·out', { w: 66, textAlign: 'end' }), b.label('index', { w: 38, textAlign: 'end' }), b.label('ctx', { w: 36, textAlign: 'end' })]),
+        ui.row({ w: 'full', pl: 38, pr: 16, gap: 6 }, [b.label('model', { grow: 1 }), ...b.headings()]),
         ...BAYS.map(([mode, what]) => bayOf(b, home, relay, mode, what)),
         home.refused ? b.note('bad', home.refused) : null,
         ui.col({ w: 'full', gap: 4 }, [
@@ -314,7 +319,7 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
     },
     /** The panel came to the front, or shows another chat. */
     load: (chat: Chat) => load(homeOf(chat)),
-    /** Something happened in the chat on the screen: a choice may be new, or its reply counted. */
-    news: (chat: Chat) => { void loadRecent(homeOf(chat)); },
+    /** Something happened in the chat on the screen: a choice may be new, or, once the chat is done, its reply `counted`. */
+    news: (chat: Chat, counted: boolean) => { const home = homeOf(chat); void loadRecent(home); if (counted) void loadSpend(home); },
   };
 }

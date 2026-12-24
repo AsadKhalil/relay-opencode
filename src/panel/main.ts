@@ -36,7 +36,7 @@ module.exports = plugin.defineWindow(ctx => {
   /** Another chat is on the screen, or the server is back. */
   const show = () => { const chat = here(); if (!chat) return; void look(chat); if (shows('models')) relay.load(chat); if (shows('usage')) usage.load(chat); };
   /** Relay may have placed a message of the chat on the screen, or counted a reply. */
-  const news = () => { const chat = here(); if (!chat) return; void look(chat); if (shows('models')) relay.news(chat); };
+  const news = (counted = false) => { const chat = here(); if (!chat) return; void look(chat); if (shows('models')) relay.news(chat, counted); };
   let last = '';
   Sessions.RoutedChanged.Connect(show);
   Server.Connected.Connect(up => { if (up) show(); });
@@ -44,7 +44,7 @@ module.exports = plugin.defineWindow(ctx => {
     if (id !== here()?.sessionId || last === `${id} ${busy}`) return;
     last = `${id} ${busy}`; news();
     // What a reply took is written down just after the chat is done.
-    if (!busy) task.delay(2, news);
+    if (!busy) task.delay(2, news, true);
   });
   Server.OnEvent<{ sessionID: string; message: string }>('rpc.relay-opencode.notice', { server: '*' }).Connect(({ data }) => { if (data?.sessionID === here()?.sessionId) { Toast.Info('Relay', data.message); news(); } });
   show();

@@ -25,6 +25,8 @@ const mix = (color: HexColor, into: HexColor, share: number): HexColor =>
 
 export type Figures = { price: string; priceTip: string; index: string; estimate: boolean; facts: string; context: string; contextTip: string | undefined };
 type Press = () => unknown;
+/** The figure columns: a price of two lines, an index as long as "≈36–46", a context. */
+const WIDE = { price: 66, index: 46, context: 36 };
 
 export function board(dark: boolean) {
   const c = dark ? NIGHT : DAY;
@@ -33,14 +35,16 @@ export function board(dark: boolean) {
   /** A printed field label. */
   const label = (text: string, more: UiTextProps = {}) => ui.text(text.toUpperCase(), { size: 10, weight: 600, mono: true, tracking: 0.3, color: c.ink3, noWrap: true, ...more });
   const print = (text: string, more: UiTextProps = {}) => ui.text(text, { size: 11.5, weight: 550, mono: true, tabular: true, lineHeight: 14, color: c.ink, noWrap: true, ...more });
-  /** A figure in its ruled column. An estimate is in italics, so it is not read as a reading. Two lines are input over output. */
+  /** A figure in its ruled column. An estimate is in italics, so it is not read as a reading. Two lines are input over output; words wrap. */
   const figure = (text: string, w: number, help?: string, estimate = false) => {
     const lines = text.replace(' (base tier)', '').split(' / ');
     return ui.row({ w, align: 'stretch', help }, [ui.box({ w: 1, fill: c.rule }), ui.col({ grow: 1, shrink: true, justify: 'center', align: 'end' }, lines.map(line =>
-      ui.rich([{ text: line, italic: estimate }], { size: 11.5, weight: 550, mono: true, tabular: true, lineHeight: 13, color: estimate ? c.ink3 : c.ink, textAlign: 'end', ...(lines.length > 1 ? { noWrap: true } : { wrap: true }) })))]);
+      ui.rich([{ text: line, italic: estimate }], { size: 11.5, weight: 550, mono: true, tabular: true, lineHeight: 13, color: estimate ? c.ink3 : c.ink, textAlign: 'end', ...(lines.length === 1 && line.includes(' ') ? { wrap: true } : { noWrap: true }) })))]);
   };
   const figures = (shown: Figures | null) => [
-    figure(shown?.price ?? '—', 66, shown?.priceTip), figure(shown?.index ?? '—', 38, shown?.facts, shown?.estimate ?? true), figure(shown?.context ?? '—', 36, shown?.contextTip)];
+    figure(shown?.price ?? '—', WIDE.price, shown?.priceTip), figure(shown?.index ?? '—', WIDE.index, shown?.facts, shown?.estimate ?? true), figure(shown?.context ?? '—', WIDE.context, shown?.contextTip)];
+  /** The printed names over those columns. */
+  const headings = () => [label('$/M in·out', { w: WIDE.price, textAlign: 'end' }), label('index', { w: WIDE.index, textAlign: 'end' }), label('ctx', { w: WIDE.context, textAlign: 'end' })];
   const button = (text: string, run: Press, more: UiButtonProps = {}) => ui.button({ text, size: 'small', variant: 'outline', onPress: run, ...more });
   /** Something of the board's own that is pressed, with the mouse or the keyboard. */
   const pressed = (name: string, run: Press, style: UiBoxProps, children: (UiNode | null | false)[]) => ui.row({ role: 'button', label: name, focusable: true, cursor: 'pointer', align: 'center', onPress: run, ...style }, children);
@@ -49,7 +53,7 @@ export function board(dark: boolean) {
     ui.box({ border: color, borderWidth: 1.5, radius: 3, px: 5, help }, [ui.text(text.toUpperCase(), { size: 10, weight: 700, mono: true, tracking: 0.4, lineHeight: 14, color, noWrap: true })]);
 
   return {
-    c, say, label, print, figures, button, pressed, cross,
+    c, say, label, print, figures, headings, button, pressed, cross,
     /** A tab as a whole: its name, what scrolls, and a last row when there is one. */
     page: (name: string, end: UiNode | null, body: (UiNode | null | false)[], foot: UiNode | null = null) => ui.col({ w: 'full', h: 'full', fill: c.bay, color: c.ink }, [
       ui.row({ w: 'full', px: 14, pt: 12, pb: 8, gap: 8, align: 'center' }, [
@@ -79,9 +83,9 @@ export function board(dark: boolean) {
       ])]),
     stamp: (text: string, mode: Bay | 'alert', help: string) => outlined(text, mode === 'alert' ? c.alert : c[mode][2], help),
     tag: (text: string, mode: Bay | null) => ui.box({ fill: mode ? c[mode][0] : c.rail, radius: 3, px: 5, py: 1 }, [ui.text(text.toUpperCase(), { size: 10, weight: 700, mono: true, tracking: 0.4, lineHeight: 14, color: mode ? c[mode][1] : c.ink2, noWrap: true })]),
-    link: (text: string, mode: Bay, run: Press) => pressed(text, run, {}, [ui.rich([{ text, underline: true }], { size: 12, weight: 600, color: c[mode][2] })]),
+    link: (key: string, text: string, mode: Bay, run: Press) => pressed(text, run, { key }, [ui.rich([{ text, underline: true }], { size: 12, weight: 600, color: c[mode][2] })]),
     /** The empty slot at the end of a bay; filled when it is the next step to take. */
-    slot: (text: string, mode: Bay, filled: boolean, run: Press) => pressed(text, run, { key: `slot-${text}`, w: 'full', gap: 6, px: 10, py: 7, radius: 3, border: c[mode][0], borderWidth: 1.5, ...(filled ? { fill: c[mode][0] } : { hover: mix(c[mode][0], c.bay, 0.12) }) },
+    slot: (key: string, text: string, mode: Bay, filled: boolean, run: Press) => pressed(text, run, { key, w: 'full', gap: 6, px: 10, py: 7, radius: 3, border: c[mode][0], borderWidth: 1.5, ...(filled ? { fill: c[mode][0] } : { hover: mix(c[mode][0], c.bay, 0.12) }) },
       [ui.icon('plus', { size: 12, color: c[mode][filled ? 1 : 2] }), ui.text(text, { size: 12.5, weight: 600, color: c[mode][filled ? 1 : 2] })]),
     /** A row of choices of which one is on. */
     segments: <T extends string>(name: string, items: readonly { id: T; label: string; off?: boolean; help?: string }[], value: T, pick: (id: T) => unknown) => ui.row({ radius: 4, border: c.rail, fill: c.paper, clip: 4, role: 'group', label: name }, items.map(item => {
@@ -105,9 +109,9 @@ export function board(dark: boolean) {
     /** The app's text field on the board's paper. */
     field: (editor: Editor, props: { key: string; label: string; placeholder: string; keys?: string[]; onSubmit?: UiHandler }) =>
       ui.box({ grow: 1, shrink: true, minW: 0, fill: c.paper, border: editor.Focused() ? c.plan[0] : c.rail, radius: 4, px: 8, py: 4 }, [ui.field({ editor, variant: 'bare', ...props })]),
-    /** The same as a ruled line on a strip. */
+    /** The same as a ruled line on a strip. The row around the field gives it its height: in a column the app counts a bare field as none. */
     ruled: (editor: Editor, mode: Bay, props: { label: string; placeholder: string; onSubmit: UiHandler }) =>
-      ui.col({ grow: 1, shrink: true, minW: 0 }, [ui.field({ editor, variant: 'bare', ...props }), ui.box({ w: 'full', h: 1, fill: editor.Focused() ? c[mode][0] : c.rule })]),
+      ui.col({ grow: 1, shrink: true, minW: 0 }, [ui.row({ w: 'full', py: 2 }, [ui.field({ editor, variant: 'bare', ...props })]), ui.box({ w: 'full', h: 1, fill: editor.Focused() ? c[mode][0] : c.rule })]),
   };
 }
 export type Board = ReturnType<typeof board>;
