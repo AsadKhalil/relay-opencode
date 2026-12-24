@@ -150,15 +150,23 @@ test('switches: most first, then by name', () => {
   assert.deepEqual(sums([...chat('a', 'p/plan'), ...chat('b', 'p/cheap'), ...chat('c', 'p/plan')]).default.switches, [{ model: 'p/plan', count: 2 }, { model: 'p/cheap', count: 1 }]);
 });
 
-test('30,000 records add up within two seconds', () => {
-  const all: UsageRecord[] = [];
-  for (let chat = 0; chat < 1_000; chat++) for (let at = 0; at < 30; at++) {
-    const time = new Date(Date.parse('2026-11-20T00:00:00.000Z') + at * 60_000).toISOString();
-    all.push(rec(time, `ses-${chat}`, at % 3 ? 'p/cheap' : 'p/big', { input: 1_000, cacheRead: 5_000 }, at ? { from: at % 3 === 1 ? 'p/big' : 'p/cheap', start: 'p/big' } : undefined));
-  }
-  const began = performance.now(), result = sums(all, all, 'p/plan');
-  assert.ok(performance.now() - began < 2_000, `took ${Math.round(performance.now() - began)} ms`);
-  assert.equal(result.default.chats, 1_000);
+test('ten times the records take about ten times as long to add up', () => {
+  const history = (chats: number) => {
+    const all: UsageRecord[] = [];
+    for (let chat = 0; chat < chats; chat++) for (let at = 0; at < 30; at++) {
+      const time = new Date(Date.parse('2026-11-20T00:00:00.000Z') + at * 60_000).toISOString();
+      all.push(rec(time, `ses-${chat}`, at % 3 ? 'p/cheap' : 'p/big', { input: 1_000, cacheRead: 5_000 }, at ? { from: at % 3 === 1 ? 'p/big' : 'p/cheap', start: 'p/big' } : undefined));
+    }
+    return all;
+  };
+  const timed = (all: UsageRecord[]) => { const began = performance.now(), result = sums(all, all, 'p/plan'); return { result, ms: performance.now() - began }; };
+  const few = history(100), many = history(1_000);
+  timed(few);
+  // Measured against itself: the old limit of two seconds measured the PC (one laptop took 0.5 s on one day and 2.4 s on a busy one). There the
+  // growth was 10 to 20 times, and over 150 times with a search through every record for each record (24 Dec 2026).
+  const small = Math.min(timed(few).ms, timed(few).ms, timed(few).ms), large = timed(many);
+  assert.ok(large.ms < 50 * small, `3,000 records took ${Math.round(small)} ms, 30,000 took ${Math.round(large.ms)} ms`);
+  assert.equal(large.result.default.chats, 1_000);
 });
 
 test('a comparison model with no cache price leaves out the replies whose cache it would have to price', () => {
