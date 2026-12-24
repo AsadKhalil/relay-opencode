@@ -305,7 +305,7 @@ Each holder has a darker text variant for day (`plan-text`, `execute-text`, `rev
 
 ### Hierarchy
 - **Headline** (700, 15px, 1.4, -0.01em): the panel name beside the R badge. Once per panel.
-- **Title** (750, 12px, 0.06em, uppercase): bay headings (DECIDER, PLAN, EXECUTE, REVIEW) in the holder's text colour; usage section heads (COST BY DAY, BY MODEL, RECORDS) in ink.
+- **Title** (750, 12px, 0.06em, uppercase): bay headings (DECIDER, PLAN, EXECUTE, REVIEW) in the holder's text colour; usage section heads (COST BY DAY, BY MODEL, RELAY SWITCHING) in ink.
 - **Body** (400, 13px, 1.4): the board's base size.
 - **Body Small** (400, 12px to 12.5px, 1.5): the lede, bay blurbs, drawer bodies, inputs (12.5px), buttons and link buttons (600).
 - **Caption** (400, 11.5px): provider names, small notes, the footer, counts.
@@ -327,7 +327,7 @@ Each holder has a darker text variant for day (`plan-text`, `execute-text`, `rev
 
 Two side panels: Relay opens at 380px and Relay usage at 420px, and the person can drag them wider (looked at from 435 to 742px). There are no breakpoints; the call sign takes the width that is left, and truncates with an ellipsis rather than wrapping.
 
-Each panel is a column: a header (R badge and name, 12px 14px 8px), a scrolling body, and on Relay a footer (model count, version, Refresh) under a rail-coloured rule. The body is one column with 10px between sections and 12px side gutters.
+Each panel is a column: a header (R badge and name, 12px 14px 8px), a scrolling body, and on Relay a footer (model count, version, Refresh) under a rail-coloured rule. A change that could not be saved says why in that footer, so the reason is in sight wherever the board is scrolled to. The body is one column with 10px between sections and 12px side gutters.
 
 Relay's first viewport, top to bottom: the one-line lede; the decider bay (controller strip, last choice, try box); the cost strip; a legend row of column heads; then the Plan, Execute and Review bays, each ending in an empty slot; drawers below. The usage tab: range segments, three summary tiles, the chart plate, By model, search, a Filters drawer, then the switching plate.
 

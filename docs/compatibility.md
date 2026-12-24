@@ -2018,3 +2018,31 @@ What happens to someone with `relay-opencode@latest` when a new version comes ou
 So a version that becomes `latest` reaches everyone with that entry on 2.5.1 or newer, also the owner. A 0.3 as `latest` takes the panel from people who are still on 2.5, without their doing anything.
 
 **Not tested:** the versions between 2.3.0 and 2.5.1, npm itself, macOS and Linux.
+
+## 2026-12-23 (night, later) — Relay 0.3: Desktop 2.6.4, an update in the app, and what a review found (Windows 11; Desktop 2.6.4 and 2.6.7, isolated, mock models)
+
+The setup is that of the evening: the app's own test mode without a window, its folders in a scratch root, an isolated server and mock models.
+
+**On Desktop 2.6.4,** the oldest with the panel contract that Relay asks for (1.22), with the app's own command line as the server: the Enable question, `/relay`, the panel, its search and **Add**, the pill and the usage tab work as on 2.6.7.
+
+**An update in the app (2.6.7),** with the pretend registry and a made-up 0.3.1, while Relay's panel was open:
+
+- **Settings → Extensions → Plugins** lists "Relay 0.3.0" with **Reload**, a switch and **Check for updates**. That button alone starts the update; there is nothing more to press. 0.3.1 ran 142 seconds later.
+- The open panel closed, and the app asked **Enable plugin "Relay"?** in the same window. After **Enable** the panel was back in the same chat, with the same settings. No restart.
+- After **Not now** that page says "Waiting for your OK". The switch beside Relay brings the question back.
+
+**A review of the code by a fresh reader, then the real app again.** Each of these was fixed with a test that failed first:
+
+| Found | In the app |
+| --- | --- |
+| Relay's panel asked for the events of all servers. The app refuses that to a panel that comes from another computer, and the whole panel stopped. | Seen, with the server on 127.0.0.2: no **Open Relay**, no pill, "Failed" on the Plugins page. After the fix the panel, the pill, `/relay on`, a placed message and the notices work there. |
+| A second effort picked while the first was being saved was lost. | A change now shows at once. With the server ended, it went back after some seconds with the reason, and the typed line stayed in its field. When the server was back, the app started the panel again, with the saved settings and no error. |
+| The text cursor and a selection were not drawn as they moved. A move fires no event, only `Editor.Version()` changes. | Seen before and after. |
+| A press on the pill just after the folder was put away was refused. | After the fix: refused twice, accepted 2.5 seconds after the press. |
+| Smaller ones: a change of the decider could undo what another window chose; a filter that was on could be missing from its own list; the list for adding a model had no column names; no reason was given when only the list of models failed. | The column names were seen, the rest is covered by tests only. |
+
+**A folder whose plugins are not loaded** (a project not opened yet, or one put away after about an hour without use): the server refuses each plugin call for it with 400, `rpc.unavailable`, until they are loaded. That took 0.4 to 3.5 seconds from the first call on 2.6.4 and 2.6.7. In the first moments after a start it answers 503, `service_starting`. When a person goes to a chat of such a folder, the app starts the whole panel program again once the plugins are there, 1.5 seconds later here, so the pill comes by itself, with or without Relay's own tries.
+
+**A narrow window.** At 700 points **Open Relay** is offered but opens nothing, and the panel is not under the app's **More…** either; the pill and `/relay on` work there. At 780 points the panel opens, 315 points wide. By the app's source the border is at 768.
+
+**Not tested:** a server that really is on another computer, SSH, WSL and the web app; 2.6.5 and 2.6.6; a normal window; anyone's own profile; real models with this panel; macOS and Linux; a screen reader; saving a real Artificial Analysis key in this panel.

@@ -32,7 +32,7 @@ OpenCode watches the files it loads, so a new build in this folder reloads Relay
 
 ### Install a fixed copy
 
-A fixed copy is a packed build installed into a folder of its own. Building or changing the repository then does not touch the OpenCode you use every day. This is how the author's own OpenCode loads Relay.
+A fixed copy is a packed build installed into a folder of its own. Building or changing the repository then does not touch the OpenCode you use every day.
 
 1. In the repository, after `npm ci` and `npm run build`, pack the build: `npm pack`. It writes `relay-opencode-<version>.tgz`.
 2. Make a folder for the copy, for example `~/.config/opencode/relay`, and install the file there:
@@ -54,15 +54,17 @@ A fixed copy is a packed build installed into a folder of its own. Building or c
 - **From source:** `git pull`, `npm ci`, `npm run build`, then restart OpenCode.
 - **A fixed copy:** quit OpenCode, then in the repository `git pull`, `npm ci`, `npm run build` and `npm pack`, and in the copy's folder `npm install --no-audit --no-fund ./relay-opencode-<version>.tgz` with the new file. Open OpenCode again. Quitting first keeps OpenCode from reloading the plugin while its files change.
 
-After an update OpenCode Desktop asks **Enable plugin "Relay"?** once more: it remembers a panel by its files, and they are new. Until you press **Enable** there is no panel and no pill, but `/relay` works.
+After an update OpenCode Desktop asks **Enable plugin "Relay"?** once more: it remembers a panel by its files, and they are new. Until you press **Enable** there is no panel and no pill, but `/relay` works. A Relay panel that was open closes when the update is in, and comes back in the same chat after **Enable**.
 
 Relay keeps its settings, switches and records in OpenCode's own storage under the id `relay-opencode`, so every way of updating keeps them.
 
 ## Set up
 
-Open a chat, open the command palette (Ctrl+K) and run **Open Relay**. The Relay panel opens beside the chat. The settings are shared by all your projects. The terminal app has no settings screen, so set them up in Desktop.
+Open a chat that has at least one message, open the command palette (Ctrl+K) and run **Open Relay**. The Relay panel opens beside the chat. The settings are shared by all your projects. The terminal app has no settings screen, so set them up in Desktop.
 
 The panel is laid out like a board of flight strips: the **Decider** at the top, then the **cost strip** (spent, tokens and replies over the last seven days; click it to open Relay usage), then a bay for each mode, **Plan**, **Execute** and **Review**, holding one strip for each model you chose. Below the bays sit four drawers: Recent choices, Prices from Artificial Analysis, How Relay works, and Review rules. The last row shows the number of models OpenCode offers, which Relay you run (such as "Relay v0.3.0") and **Refresh**. Updates are in OpenCode's own settings ([how](../README.md#update)). The panel follows Desktop's light or dark theme with its own colours.
+
+There is no Save button. A change shows at once, and the last row says "saving…" until OpenCode has it. When it can't be saved, it goes back to what it was, and the reason stands above the last row. A line that you typed stays in its field: press Enter there to try again.
 
 <img src="images/relay-modes.png" width="380" alt="The Relay panel's three modes, each with its models, their effort, price, intelligence index and use-it-for line">
 
@@ -142,7 +144,7 @@ OpenCode lists no price for some models, such as Claude through a subscription l
 
 <img src="images/recent-choices.png" width="380" alt="Recent choices, with what each reply took">
 
-**Recent choices**, the first drawer below the bays, lists the last 20 decisions, for chats and helpers, and updates by itself. Each is one line: when (the time today, the date before), the mode, the model, how sure the decider was, and what the reply cost. Hover over a line for the whole record, which also says what the reply took:
+**Recent choices**, the first drawer below the bays, lists the last 20 decisions, for chats and helpers. It is brought up to date when something happens in the chat on the screen; press **Refresh** to see at once what Relay chose in another chat. Each is one line: when (the time today, the date before), the mode, the model, how sure the decider was, and what the reply cost. Hover over a line for the whole record, which also says what the reply took:
 
 - **The reply:** the model and effort that answered, how many requests the reply made, and all of them added up: tokens in, out, reasoning (when there is any), read from a cache and written to a cache, with the cost OpenCode worked out (when the model has a listed price).
 - **Prices:** that model's listed prices for a million tokens: in, out, cache read and cache write, at the size of the reply's first request. "$0 or not listed" means OpenCode has no price for it, as for Claude through a subscription login.
@@ -173,10 +175,10 @@ The pictures show the panel in OpenCode Desktop 2.6.7 on 23 Dec 2026, in an isol
 
 ## If Open Relay is missing
 
-It shows only while a chat is open. Then check:
+OpenCode offers it only in a chat that has at least one message: on the page of a new chat the command palette finds nothing. If it is there and nothing opens, make the window wider: under 768 points Desktop shows no side panels. If it is missing in a chat too, check:
 
 1. **OpenCode is 2.6.4 or newer.** An older one can't load this panel: use [Relay 0.2](../README.md#on-opencode-23-to-25) there.
-2. **Relay is enabled.** If you pressed **Not now** when Desktop asked **Enable plugin "Relay"?**, it asks again at its next start.
+2. **Relay is enabled.** If you pressed **Not now** when Desktop asked **Enable plugin "Relay"?**, open **Settings → Extensions → Plugins** and click the switch beside Relay: Desktop asks again. It also asks at its next start.
 3. **Settings → Extensions → Plugins lists Relay,** with **Reload** and a switch that is on.
 
 If that list stays empty, or Desktop says it can't reach your computer, OpenCode's background service is not running properly and Desktop shows no plugin panels. Quit Desktop, end `opencode-cli.exe` (the one started with `serve --service`) in Task Manager, and start Desktop again.

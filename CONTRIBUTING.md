@@ -67,12 +67,14 @@ A release puts a new version on npm, where OpenCode downloads it from. Only an o
 
 1. **Pick the version.** 0.3 and up are for OpenCode 2.6.4 and newer; 0.2 is for OpenCode 2.3 to 2.5 and lives on in the git history before 0.3. Raise `version` in `package.json` (for example to `0.2.0`), or run `npm version 0.2.0 --no-git-tag-version`. Set the same version in `RELAY_VERSION` in `src/relay-view.ts` (the panel shows it; a test checks) and add a dated line to `docs/implementation-progress.md`.
 2. **Check.** Run the four checks and the smoke (above). Commit and push.
-3. **Publish.** Run `npm login` as a package owner, then `npm publish`. `prepublishOnly` runs the four checks again and stops the release if one fails. `npm publish --dry-run` first shows the files that would go out: only `dist/`, the README, the license and `package.json`.
-   - **The first 0.3 as `latest` takes the panel away from people on OpenCode 2.3 to 2.5** who installed `relay-opencode@latest` and update Relay. `npm publish --tag next` puts it out without that; `npm dist-tag add relay-opencode@<version> latest` makes it `latest` later.
+3. **Decide the tag. A version that becomes `latest` installs itself:** OpenCode 2.5.1 and newer updates `relay-opencode@latest` at its next start, without asking.
+   - `npm publish` makes the version `latest`. The first 0.3 that is `latest` gives people on OpenCode 2.6.4 and newer their panel back, and takes it from those still on 2.5.
+   - `npm publish --tag next` puts it out without either. The README's `@latest` then still installs 0.2, which has no panel on 2.6. `npm dist-tag add relay-opencode@<version> latest` makes it `latest` later.
    - A new 0.2 version goes out with `npm publish --tag legacy`, or it would become `latest` over 0.3. Set it in the README, in "On OpenCode 2.3 to 2.5" and in step 2 for AI agents.
-4. **Wait for it to go live.** npm may hold a release for review. Until it is live, `npm view relay-opencode version` can print `0.0.0-stage`, a placeholder npm adds ("Temporary package placeholder for staged publishing"). For 0.1.0 the real version became `latest` about three minutes later. Check with `npm view relay-opencode version`.
-5. **Tag it.** `git tag v0.2.0` and `git push origin v0.2.0`.
-6. **Update your own OpenCode.** Set `"relay-opencode@0.2.0"` in `plugins` and restart OpenCode, or update a fixed copy as the [guide](docs/guide.md#update) says.
+4. **Publish.** Run `npm login` as a package owner, then the command you picked. `prepublishOnly` runs the four checks again and stops the release if one fails. `npm publish --dry-run` first shows the files that would go out: only `dist/`, the README, the license and `package.json`.
+5. **Wait for it to go live.** npm may hold a release for review. Until it is live, `npm view relay-opencode version` can print `0.0.0-stage`, a placeholder npm adds ("Temporary package placeholder for staged publishing"). For 0.1.0 the real version became `latest` about three minutes later. Check with `npm view relay-opencode version`.
+6. **Tag it.** `git tag v0.2.0` and `git push origin v0.2.0`.
+7. **Update your own OpenCode.** With `"relay-opencode@latest"` in `plugins` a restart is enough. Otherwise set the new version there and restart OpenCode, or update a fixed copy as the [guide](docs/guide.md#update) says.
 
 npmjs.com shows the README from the published package, so a README change shows there only after the next release.
 

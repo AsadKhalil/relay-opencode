@@ -31,9 +31,9 @@ You need OpenCode 2.6.4 or newer, Desktop or the terminal app. For an older one,
    opencode plugin add relay-opencode@latest
    ```
 
-   It downloads the newest Relay from npm and adds it to the `plugins` list of your global config, keeping the plugins already there. Installed as `@latest`, Relay can be updated later from OpenCode's settings (see [Update](#update)). With OpenCode Desktop only, run Desktop's own command-line binary the same way: on Windows `%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-cli.exe plugin add relay-opencode@latest`.
+   It downloads the newest Relay from npm and adds it to the `plugins` list of your global config, keeping the plugins already there. Installed as `@latest`, Relay is kept up to date by OpenCode (see [Update](#update)). With OpenCode Desktop only, run Desktop's own command-line binary the same way: on Windows `%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-cli.exe plugin add relay-opencode@latest`.
 2. Quit OpenCode completely and open it again.
-3. OpenCode Desktop asks **Enable plugin "Relay"?** Press **Enable**. It loads Relay's side panel, which may do one thing only: ask Relay's own part in the OpenCode server.
+3. OpenCode Desktop asks **Enable plugin "Relay"?** Press **Enable**. It loads Relay's side panel, which asks for one right: to call the parts that plugins have in the OpenCode server. Relay calls only its own.
 4. Type `/` in a chat. `/relay` should be in the list.
 
 Or add it by hand: in OpenCode's global config file (`~/.config/opencode/opencode.json`; on Windows `C:\Users\<you>\.config\opencode\opencode.json`; or `opencode.jsonc` if that is the one you have), add `"relay-opencode@latest"` to the `plugins` list, keeping any plugins already in it:
@@ -57,7 +57,7 @@ opencode plugin add relay-opencode@0.2.4
 ```
 
 - Relay 0.3 loads there too, and `/relay` works with the models you chose before, but there is no panel to choose them in.
-- Do you have `relay-opencode@latest` there? Remove that entry and add `relay-opencode@0.2.4`, or an update of Relay takes the panel away.
+- Do you have `relay-opencode@latest` there? Remove that entry and add `relay-opencode@0.2.4`: OpenCode 2.5.1 and newer installs a newer Relay by itself, and then the panel is gone.
 - After you update OpenCode to 2.6.4 or newer, go back to `relay-opencode@latest` the same way. Your settings are kept both ways.
 
 ## Install with an AI agent
@@ -102,7 +102,7 @@ Follow these steps in order. Stop and ask the user when a step says so. Never pr
    - Or ask the user to type `/` in a chat: `/relay` is listed.
 9. **Tell the user what to do next.** Relay's settings are made in OpenCode Desktop's Relay panel, and an agent cannot click there:
    1. If OpenCode Desktop asks **Enable plugin "Relay"?**, press **Enable**.
-   2. Open a chat, open the command palette (**Ctrl+K** on Windows and Linux) and run **Open Relay**.
+   2. Open a chat that has at least one message, open the command palette (**Ctrl+K** on Windows and Linux) and run **Open Relay**.
    3. Under **Plan**, **Execute** and **Review**, press **+ Add a model** and pick models.
    4. Press **+ Choose a decider** and pick a decision model.
    5. Type `/relay on` in a chat, or use the Relay pill above the chat box.
@@ -111,7 +111,7 @@ To remove Relay, run `opencode plugin remove` with its entry, such as `relay-ope
 
 ## Update
 
-- **Installed as `relay-opencode@latest`:** in OpenCode Desktop open **Settings → Extensions → Plugins** and press **Check for updates**. When a newer Relay is out, press **Update** beside it, at a time when no chat is working. OpenCode then asks **Enable plugin "Relay"?** once more, because the panel's files are new.
+- **Installed as `relay-opencode@latest`:** OpenCode installs a newer Relay by itself in the first minutes after it starts. To have it at once, open **Settings → Extensions → Plugins** in OpenCode Desktop and press **Check for updates**, at a time when no chat is working. Either way OpenCode then asks **Enable plugin "Relay"?** once more, because the panel's files are new.
 - **Installed as a fixed version** (such as `relay-opencode@0.3.0`): OpenCode does not update it. Switch it to `@latest` once, then quit and reopen OpenCode:
 
   ```sh
@@ -126,7 +126,7 @@ Your settings are kept across updates.
 
 ## Set up (once, in Desktop)
 
-1. Open a chat, press **Ctrl+K** and run **Open Relay**. The Relay panel opens beside the chat.
+1. Open a chat that has at least one message, press **Ctrl+K** and run **Open Relay**. The Relay panel opens beside the chat. (On the page of a new chat OpenCode does not offer it yet.)
 2. Under **Plan**, **Execute** and **Review**, press **+ Add a model** and pick models from the table. When a mode has more than one model, give each a short "use it for" line, or leave the lines empty and let Relay choose by itself.
 3. Press **+ Choose a decider** and pick a decision model. OpenCode lists free ones, such as `opencode/jev-1.13-free`, when they are offered.
 4. Type a sample message in the test box and press **Try** to see what Relay would pick.

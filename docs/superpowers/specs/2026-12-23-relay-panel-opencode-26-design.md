@@ -29,9 +29,9 @@ Not in it: anything new for routing, budgets, or a panel for OpenCode 2.5 and ol
 
 ## What behaves differently from the old panel
 
-- **Saves wait for each other.** Each change is made to the newest settings. Typing a line and then pressing Remove on another strip keeps both; the old panel dropped the second.
+- **Changes show at once, and their saves wait for each other.** Each change is made to the newest settings; one that is refused goes back, with the reason in the footer. Typing a line and then pressing Remove on another strip keeps both; the old panel dropped the second.
 - **The Artificial Analysis key is typed into OpenCode's own dialog, hidden.** A panel field would keep the text in the window's memory after it is sent.
-- **No asking every five seconds.** The pill and Recent choices follow OpenCode's events: another chat on the screen, and a chat that starts or ends its work.
+- **No asking every five seconds.** The pill and Recent choices follow OpenCode's events: another chat on the screen, and the chat on the screen when it starts or ends its work.
 - **Notices.** Relay's lines for the person ("Relay is off in this chat, because you picked a model") show as toasts here too, as in the terminal app.
 - **No following of the model box.** The app's own box follows Relay's switch by itself (seen on 2.6.7).
 - Two controls are OpenCode's own: the effort list and text fields. Their type is the app's.
