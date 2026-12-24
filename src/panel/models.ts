@@ -82,10 +82,10 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
   };
   const load = (home: Home) => {
     home.asked = true; home.refused = undefined;
-    void loadSettings(home); void loadOwn(home); void loadSpend(home);
+    void loadSettings(home); void loadSpend(home);
     void part(home, 'models', ask(home, 'listModels'), ({ models }) => { home.models = models.filter(model => model.enabled && model.status !== 'deprecated'); }, failed(home));
-    // Asked for apart from the rest: a list that is slow or missing holds nothing up.
-    void part(home, 'scores', ask(home, 'listIntelligence'), ({ source, note, scores }) => { home.scores = { source, note, of: new Map(scores.map(score => [`${score.providerID}/${score.id}`, score])) }; }, why => { home.scores = { source: null, note: why, of: new Map() }; });
+    // Asked for apart from the rest: a list that is slow or missing holds nothing up. Relay's own choice is worked out from what this call stores, so it comes after.
+    void part(home, 'scores', ask(home, 'listIntelligence'), ({ source, note, scores }) => { home.scores = { source, note, of: new Map(scores.map(score => [`${score.providerID}/${score.id}`, score])) }; }, why => { home.scores = { source: null, note: why, of: new Map() }; }).then(() => loadOwn(home));
     changed.Fire();
   };
 
@@ -301,7 +301,7 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
           drawer('Recent choices', `${home.decisions.length} of the last 20`, () => [home.decisions.length ? logOf(b, home.decisions) : b.say('No /relay message yet.')]),
           drawer('Prices from Artificial Analysis', relay.priceKey ? 'key saved' : 'no key', () => [
             b.say(PRICES), ui.row({ gap: 6 }, [b.button(home.keying ? 'Saving…' : 'Save a key', () => askKey(home), { disabled: home.keying }), b.button('Remove the key', () => setKey(home, null), { disabled: home.keying || !relay.priceKey })]), noteOf(b, home.keyNote)]),
-          drawer('How Relay works', undefined, () => [switchHint, severalModelsHint, source, borrowedNote, 'These settings are the same in every project.', 'OpenCode updates Relay: look under Settings, Plugins.'].map(text => b.say(text))),
+          drawer('How Relay works', undefined, () => [switchHint, severalModelsHint, source, borrowedNote, 'These settings are the same in every project.', 'OpenCode updates Relay: see its Settings, Extensions, Plugins.'].map(text => b.say(text))),
           drawer('Review rules', 'added to every review', () => [b.paper({}, [ui.text(reviewRules, { size: 11.5, mono: true, lineHeight: 17, color: ink2, wrap: true, selectable: true, w: 'full' })])]),
         ]),
       ] : []),

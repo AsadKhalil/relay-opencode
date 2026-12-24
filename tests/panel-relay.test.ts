@@ -189,6 +189,10 @@ test("Relay's own choice is stamped on the strips, and a list it can not rank sa
   assert.ok(ranked.sees('Your lines decide between these') && ranked.sees('No lines: Relay picks by the size of the work'));
   const unranked = await relay({ stored: { ...settings({ modes }), ...scores(['big', 50]) } });
   assert.ok(unranked.sees("Relay can't rank this list: no index for small. The first model is used."));
+  // The very first time, the public list comes in while the panel opens: what it brings counts at once, not after a Refresh.
+  const list = { data: [['big', 50], ['small', 20]].map(([id, index]) => ({ id: `x/${id}`, canonical_slug: `x/${id}`, name: id, benchmarks: { artificial_analysis: { intelligence_index: index } } })) };
+  const first = await relay({ stored: settings({ modes }), fetcher: (async () => new Response(JSON.stringify(list))) as typeof fetch });
+  assert.deepEqual([first.texts().filter(text => / WORK$/.test(text)), first.sees("Relay can't rank this list")], [['BIG WORK', 'SMALL WORK'], false]);
 });
 
 test('the figures of a strip: price, index at its own effort, context, and a sentence behind each', async () => {
