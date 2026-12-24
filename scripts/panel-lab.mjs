@@ -5,7 +5,7 @@
 //
 // The app loads this folder, so a new build shows after /open. With `-- --packed` it gets the packed build instead, installed as npm does it.
 // RELAY_LAB_HOST=127.0.0.2 makes the app take the server for one on another computer: it counts only localhost, 127.0.0.1 and ::1 as this one.
-// It prints a port on 127.0.0.1. Each step is one request with its text as the body: curl 127.0.0.1:<port>/click -d "Add a model to Plan"
+// It prints an address on 127.0.0.1 that ends in a key. Each step is one request there with its text as the body: curl <address>/click -d "Add a model to Plan"
 //   /click <a label or a part of it>, or =<a whole id>      /type <text>   /key ctrl+shift+p   /scroll down 690 900 5   /move 10 10
 //   /see <text>   what is on the screen and holds it        /shot <name>  a picture; it prints where
 //   /look {"theme":"dark","w":920,"h":1300,"scale":2}      for the next /open       /open  the app afresh       /stop
@@ -22,6 +22,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { OpenCode } from '@opencode/client/promise';
+import { labControl } from './lab-control.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..'), { RELAY_SMOKE_CLI: cli, RELAY_LAB_APP: app } = process.env;
 if (!cli || !app || !existsSync(join(repo, 'dist/gui/init.js'))) throw new Error('Run `npm run build` first, and set RELAY_SMOKE_CLI and RELAY_LAB_APP');
@@ -147,11 +148,8 @@ const steps = {
   restart: async text => { const gone = once(server, 'exit'); server.kill(); await gone; await sleep(1000 * Number(text || 0)); serve(); return 'started again'; },
   stop: () => { setTimeout(stop, 100, 0); return 'stopping'; },
 };
-const control = createHttpServer((req, res) => {
-  let body = ''; req.on('data', chunk => { body += chunk; });
-  req.on('end', async () => { const step = steps[req.url.slice(1)]; res.end(`${await (async () => step ? step(body.trim()) : `steps: ${Object.keys(steps).join(', ')}`)().catch(error => `failed: ${error.message}`)}\n`); });
-});
+const { key, server: control } = labControl(steps);
 try { await open(); } catch (error) { console.error(error.message); await stop(1); }
 const controlPort = await free(); control.listen(controlPort, '127.0.0.1');
-console.log(`Relay's panel in ${app}\nsteps on http://127.0.0.1:${controlPort}: press Enable first (/click Enable), send a message, then /key ctrl+shift+p, /type Open Relay, /key Enter\nit ends after an hour, with /stop, or with Ctrl+C`);
+console.log(`Relay's panel in ${app}\nsteps on http://127.0.0.1:${controlPort}/${key}: press Enable first (/click Enable), send a message, then /key ctrl+shift+p, /type Open Relay, /key Enter\nit ends after an hour, with /stop, or with Ctrl+C`);
 process.on('SIGINT', () => { void stop(0); }); setTimeout(stop, 3_600_000, 0);
