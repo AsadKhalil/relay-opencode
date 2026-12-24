@@ -2023,7 +2023,7 @@ So a version that becomes `latest` reaches everyone with that entry on 2.5.1 or 
 
 The setup is that of the evening: the app's own test mode without a window, its folders in a scratch root, an isolated server and mock models.
 
-**On Desktop 2.6.4,** the oldest with the panel contract that Relay asks for (1.22), with the app's own command line as the server: the Enable question, `/relay`, the panel, its search and **Add**, the pill and the usage tab work as on 2.6.7.
+**On Desktop 2.6.4,** the oldest with the panel contract that Relay asks for (1.22), with the app's own command line as the server: the Enable question, `/relay`, the panel, its search and **Add**, the pill and the usage tab work as on 2.6.7. That was the build from before the review below. The final build ran there as well, for what the review changed: the text cursor and a selection in a "use it for" line and in the usage search, two efforts picked right after each other, the notice after `/relay on`, a placed message, a server that was restarted with the usage tab open, and a press on the pill just after the folder was put away (refused three times, accepted 3.7 seconds after the press, no error on the screen).
 
 **An update in the app (2.6.7),** with the pretend registry and a made-up 0.3.1, while Relay's panel was open:
 
@@ -2043,6 +2043,6 @@ The setup is that of the evening: the app's own test mode without a window, its 
 
 **A folder whose plugins are not loaded** (a project not opened yet, or one put away after about an hour without use): the server refuses each plugin call for it with 400, `rpc.unavailable`, until they are loaded. That took 0.4 to 3.5 seconds from the first call on 2.6.4 and 2.6.7. In the first moments after a start it answers 503, `service_starting`. When a person goes to a chat of such a folder, the app starts the whole panel program again once the plugins are there, 1.5 seconds later here, so the pill comes by itself, with or without Relay's own tries.
 
-**A narrow window.** At 700 points **Open Relay** is offered but opens nothing, and the panel is not under the app's **More…** either; the pill and `/relay on` work there. At 780 points the panel opens, 315 points wide. By the app's source the border is at 768.
+**A narrow window.** At 700 points **Open Relay** is offered but opens nothing, and the panel is not under the app's **More…** either; the pill and `/relay on` work there (the pill was pressed on 2.6.4). At 780 points the panel opens, 315 points wide. By the app's source the border is at 768.
 
 **Not tested:** a server that really is on another computer, SSH, WSL and the web app; 2.6.5 and 2.6.6; a normal window; anyone's own profile; real models with this panel; macOS and Linux; a screen reader; saving a real Artificial Analysis key in this panel.
