@@ -10,4 +10,6 @@ To show the intelligence index, and a price and context size where OpenCode list
 
 If you save an Artificial Analysis key in the panel, Relay also downloads Artificial Analysis's free model list with it, at most once a day, for prices and the index; OpenRouter's list is still downloaded, without the key, for the models that list has no index for. It sends the key and nothing else. The key is kept in OpenCode's plugin storage on your machine, sent only to Artificial Analysis, and never shown in the panel again. Remove deletes it. [Data sources](data-sources.md) has the details.
 
+Before it loads a side panel, OpenCode Desktop lists what the panel may do. Relay's asks for one right: to call Relay's own part in the OpenCode server (`server-rpc`). It has no right to run programs, change files or use the network.
+
 OpenCode makes every model request, with your OpenCode login. Relay never sees your API keys.

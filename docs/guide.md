@@ -4,7 +4,7 @@ What the [README](../README.md) leaves out: installing from source, each setting
 
 ## Install from source
 
-The [README](../README.md#install) installs Relay from npm by name, which is the simplest way. To run the code in this repository instead, you need OpenCode 2.3 or newer, and Node.js 24 with npm and git.
+The [README](../README.md#install) installs Relay from npm by name, which is the simplest way. To run the code in this repository instead, you need OpenCode 2.6.4 or newer, and Node.js 24 with npm and git.
 
 1. Get Relay and build it:
 
@@ -25,10 +25,10 @@ The [README](../README.md#install) installs Relay from npm by name, which is the
 
    On Windows, write the path with forward slashes, for example `"C:/Users/you/code/relay-opencode"`. Keep any plugins that are already in the list.
 
-3. Quit OpenCode completely and open it again.
+3. Quit OpenCode completely and open it again. When OpenCode Desktop asks **Enable plugin "Relay"?**, press **Enable**.
 4. Check: type `/` in a chat. `/relay` should be in the list.
 
-OpenCode watches the files it loads, so a new build in this folder reloads Relay in a running OpenCode. If you work on Relay itself, use a fixed copy instead.
+OpenCode watches the files it loads, so a new build in this folder reloads Relay in a running OpenCode, and Desktop asks to enable the changed panel again. If you work on Relay itself, use a fixed copy instead.
 
 ### Install a fixed copy
 
@@ -50,9 +50,11 @@ A fixed copy is a packed build installed into a folder of its own. Building or c
 
 ## Update
 
-- **Installed by name from npm:** `opencode plugin remove relay-opencode@<old version>`, then `opencode plugin add relay-opencode@<new version>` (`npm view relay-opencode version` prints the newest), then quit and reopen OpenCode. `plugin add` on its own adds a second entry. By hand, set the new version in the `plugins` entry instead. An unpinned `"relay-opencode"` can stay on an older copy that OpenCode keeps in `~/.cache/opencode/npm/`.
+- **Installed by name from npm:** see the [README](../README.md#update). An unpinned `"relay-opencode"` can stay on an older copy that OpenCode keeps in `~/.cache/opencode/npm/`.
 - **From source:** `git pull`, `npm ci`, `npm run build`, then restart OpenCode.
 - **A fixed copy:** quit OpenCode, then in the repository `git pull`, `npm ci`, `npm run build` and `npm pack`, and in the copy's folder `npm install --no-audit --no-fund ./relay-opencode-<version>.tgz` with the new file. Open OpenCode again. Quitting first keeps OpenCode from reloading the plugin while its files change.
+
+After an update OpenCode Desktop asks **Enable plugin "Relay"?** once more: it remembers a panel by its files, and they are new. Until you press **Enable** there is no panel and no pill, but `/relay` works.
 
 Relay keeps its settings, switches and records in OpenCode's own storage under the id `relay-opencode`, so every way of updating keeps them.
 
@@ -60,7 +62,7 @@ Relay keeps its settings, switches and records in OpenCode's own storage under t
 
 Open a chat, open the command palette (Ctrl+K) and run **Open Relay**. The Relay panel opens beside the chat. The settings are shared by all your projects. The terminal app has no settings screen, so set them up in Desktop.
 
-The panel is laid out like a board of flight strips: the **Decider** at the top, then the **cost strip** (spent, tokens and replies over the last seven days; click it to open Relay usage), then a bay for each mode, **Plan**, **Execute** and **Review**, holding one strip for each model you chose. Below the bays sit four drawers: Recent choices, Prices from Artificial Analysis, How Relay works, and Review rules. The last row shows the number of models OpenCode offers, which Relay you run (such as "Relay v0.2.4", with "up to date" when OpenCode found no newer one) and **Refresh**. When a newer Relay is out, it also shows **Update Relay** with a line above it; pressing it has OpenCode download the new version and reload Relay, in about two minutes, so do it when no chat is working. This works only for an install as `relay-opencode@latest`: a fixed version such as `relay-opencode@0.2.3` gets a line with the two commands that switch it once. OpenCode makes the check (it asks npm), once each time the panel opens on a project; Relay itself sends nothing. The panel follows Desktop's light or dark theme with its own colours.
+The panel is laid out like a board of flight strips: the **Decider** at the top, then the **cost strip** (spent, tokens and replies over the last seven days; click it to open Relay usage), then a bay for each mode, **Plan**, **Execute** and **Review**, holding one strip for each model you chose. Below the bays sit four drawers: Recent choices, Prices from Artificial Analysis, How Relay works, and Review rules. The last row shows the number of models OpenCode offers, which Relay you run (such as "Relay v0.3.0") and **Refresh**. Updates are in OpenCode's own settings ([how](../README.md#update)). The panel follows Desktop's light or dark theme with its own colours.
 
 <img src="images/relay-modes.png" width="380" alt="The Relay panel's three modes, each with its models, their effort, price, intelligence index and use-it-for line">
 
@@ -80,7 +82,7 @@ Add models to **Plan**, **Execute** and **Review**: press **Add a model to …**
 - A model neither list scores gets a **hint** instead, never a plain number, and Relay never ranks by it:
   - `<54.7`: likely below the score of a newer version of it (Claude Sonnet 5 is older than Sonnet 5.5); `>44.2` likely above an older one; `44.1–57.3` between the two.
   - `≈22.4–35.1`: half of the scored models at about its price score in that range.
-  - `—`: why there is no hint (a free model, a decision model, no price, or too few models at its price). Hover over the cell, or read the line under a chosen model, for the sentence. See [data sources](data-sources.md).
+  - `—`: why there is no hint (a free model, a decision model, no price, or too few models at its price). Hover over the cell for the sentence. See [data sources](data-sources.md).
 - When a mode has more than one model, write a short "use it for" line for each, for example "hard design and architecture" or "small, quick edits". The decision model matches your message to these lines. It also reads the end of the chat's last reply, so a short follow-up such as "Implement it." is matched by the plan before it. `/relay` typed during a reply waits for the end of that reply first, for up to two minutes. The decision model never sees model names or prices.
 - When no line fits clearly, Relay uses the first model in the mode's list, so put your everyday model first. A move to a cheaper model is still made only when it pays (see [When Relay saves money](saving-money.md)).
 - **Or write no lines at all, and Relay chooses by itself.** With two or more models in a mode and no line written, the decision model is asked only how big the work is: small and clear, or big, unclear or risky (a failed try in the last reply counts as big). Big work goes to the model with the highest index, small work to the cheapest. In a long chat big work still moves up, and small work moves down only when that pays (see [When Relay saves money](saving-money.md)).
@@ -89,7 +91,7 @@ Add models to **Plan**, **Execute** and **Review**: press **Add a model to …**
   - In Review, a reviewer with a lower index than the model that wrote the work is not used.
   - The decision model judges the size by your message, the end of the chat's last reply, and the chat's first message, which says what the task is. Work with many rules or edge cases to get right counts as big, even in one file.
   - When it is not sure how big the work is, the model with the highest index is used: unclear work counts as big. When it gives no size at all, or a model has no index or no price, the first model is used. The panel says why under the list.
-  - The panel stamps each model's part on its strip: "big work", "small work" or "all work". It reads only what Relay has stored, so the index list must have been loaded once (the model tables load it).
+  - The panel stamps each model's part on its strip: "big work", "small work" or "all work". It reads only what Relay has stored, so the index list must have been loaded once (opening the panel loads it).
   - Two rows of one model need an effort on each; "default effort" can't be ranked against the same model's named effort.
 
 ### The decider
@@ -106,7 +108,7 @@ Add models to **Plan**, **Execute** and **Review**: press **Add a model to …**
 
 ### Relay usage
 
-The **Relay usage** tab shows every reply of every chat: with Relay on or off, `/relay` messages, helpers, and OpenCode's summaries of long chats. Open it with **Open usage** in the Relay panel, or **Open Relay usage** in the command palette. It counts from the version that brought it on, and keeps each record for 90 days.
+The **Relay usage** tab shows every reply of every chat: with Relay on or off, `/relay` messages, helpers, and OpenCode's summaries of long chats. Open it with a click on the cost strip in the Relay panel, or with **Open Relay usage** in the command palette. It counts from the version that brought it on, and keeps each record for 90 days.
 
 - **Range:** today, 7, 30 or 90 days, in your own time zone.
 - **All chats or This chat:** **This chat** shows only the chat the tab is open beside: what it spent, its replies, and under **Relay switching** how many times Relay moved it to another model and what that saved. It follows when you open another chat. The range still applies, so pick 90 days to see an older chat whole. A helper that a model starts is a chat of its own and is not counted in its parent's numbers.
@@ -118,7 +120,7 @@ The **Relay usage** tab shows every reply of every chat: with Relay on or off, `
   - **Default model** compares each chat with the model it was on before Relay first moved it. For a chat from before this version, that is the model of its last reply before Relay's first message. A chat with neither is not compared, and the plate says how many.
   - **Plan model** compares every chat with your Plan mode's first model, as it is set now. It is greyed out until you set one.
   - **Switches** counts the replies Relay moved to another model, and **Switches to each model** shows where they went.
-  - **Spent** is what the range cost, plus what Relay's decisions cost. **Without switching** is the same replies at the other model's prices, from each chat's first move on. **Saved** is the difference, with its percent; when the moves cost more, it says "more".
+  - **Spent** is what the range cost, plus what Relay's decisions cost. **Without switching** is the same replies at the other model's prices, from each chat's first move on. **Saved** is the difference, with its percent; when the moves cost more, it reads **Extra cost** instead.
   - The chart has one pair of bars a day: the outline is the cost without switching, and the filled bar inside it is what was spent.
   - A reply that has no price on one side is left out of the comparison, and counted.
 - **Cost:** each kind of token times its price for a million tokens. Reasoning is priced as output. The prices are OpenCode's own when it lists them, which is what you pay. Otherwise, such as for Claude or Codex through a subscription login, they are public prices, marked `*`: Artificial Analysis's once you have saved a key (below), else OpenRouter's, which needs no key. Otherwise the cost is OpenCode's own when it is more than $0. A model OpenCode offers free by its name costs $0. Go is billed by allowance, so its cost is the list price. Amounts under $0.10 show two significant digits, such as $0.069.
@@ -128,7 +130,7 @@ In OpenCode's terminal app, `/relay-stats` shows those older totals in a dialog.
 
 ### Prices from Artificial Analysis
 
-OpenCode lists no price for some models, such as Claude through a subscription login. For those, Relay can take each model's prices (in, out, cache read and cache write) and its intelligence index from Artificial Analysis, with a free key from [artificialanalysis.ai](https://artificialanalysis.ai/). Paste the key under **Prices from Artificial Analysis** in the panel and press Save; Remove deletes it.
+OpenCode lists no price for some models, such as Claude through a subscription login. For those, Relay can take each model's prices (in, out, cache read and cache write) and its intelligence index from Artificial Analysis, with a free key from [artificialanalysis.ai](https://artificialanalysis.ai/). In the panel, open **Prices from Artificial Analysis**, press **Save a key** and paste the key into the hidden box that OpenCode opens. **Remove the key** deletes it.
 
 - Relay downloads Artificial Analysis's free model list at most once a day. That is four of the 100 requests a day the free key allows.
 - With a key saved, the model tables show Artificial Analysis's own index, and OpenRouter's copy of it for a model Artificial Analysis's free list has no index for.
@@ -148,7 +150,7 @@ OpenCode lists no price for some models, such as Claude through a subscription l
 
 A row kept before 19 Nov 2026 has no model, totals or prices, only the number of requests and the first request.
 
-The screenshots show the panel with sample settings and sample rows, from the preview (`npm run preview:panel`) on 26 Nov 2026. The models, prices and index numbers are shaped like what OpenCode and the public lists showed that day.
+The pictures show the panel in OpenCode Desktop 2.6.7 on 23 Dec 2026, in an isolated setup with made-up providers and a made-up history. The models carry the names, prices and index numbers of public ones.
 
 ## Use
 
@@ -167,8 +169,14 @@ The screenshots show the panel with sample settings and sample rows, from the pr
 - **In the terminal app, a model or an effort you pick yourself turns Relay off in that chat (since 22 Dec).** Your message goes out on your model, and a notice says that Relay is off. `/relay on` hands the choice back to Relay. In Desktop, Relay still replaces a model you pick while it is on, so turn it off with the pill first. [Known limits](status.md#known-limits) says when a pick is not noticed.
 - If you send a second message in the terminal app while Relay is still placing the first, the app puts the chat's old model back. Relay takes that back at once (since 22 Dec), so the running reply keeps its model.
 - When a model starts a helper (an OpenCode subagent) to check work, Relay gives that helper your Review model, even if the model that starts it asked for another one, and rules that make a review end: a verdict every time, and at most three checks.
-- In the terminal app, `/relay`, `/relay on` and `/relay off` work the same way. There is no pill there. Instead, a short notice at the top right says that Relay is on after `/relay on`, says after `/relay off` which model and agent the chat stays on, and says why whenever Relay did not place a message (since 22 Dec), for example because the chat was still answering.
+- In the terminal app, `/relay`, `/relay on` and `/relay off` work the same way. There is no pill there. Instead, a short notice at the top right says that Relay is on after `/relay on`, says after `/relay off` which model and agent the chat stays on, and says why whenever Relay did not place a message (since 22 Dec), for example because the chat was still answering. Desktop shows the same notices for the chat on the screen (since 0.3).
 
 ## If Open Relay is missing
 
-It shows only while a chat is open. Then check Settings → Extensions → Plugins: `relay-opencode` should be listed with **Reload** and a switch. If that list stays empty, or Desktop says it can't reach your computer, OpenCode's background service is not running properly and Desktop shows no plugin panels. Quit Desktop, end `opencode-cli.exe` (the one started with `serve --service`) in Task Manager, and start Desktop again.
+It shows only while a chat is open. Then check:
+
+1. **OpenCode is 2.6.4 or newer.** An older one can't load this panel: use [Relay 0.2](../README.md#on-opencode-23-to-25) there.
+2. **Relay is enabled.** If you pressed **Not now** when Desktop asked **Enable plugin "Relay"?**, it asks again at its next start.
+3. **Settings → Extensions → Plugins lists Relay,** with **Reload** and a switch that is on.
+
+If that list stays empty, or Desktop says it can't reach your computer, OpenCode's background service is not running properly and Desktop shows no plugin panels. Quit Desktop, end `opencode-cli.exe` (the one started with `serve --service`) in Task Manager, and start Desktop again.
