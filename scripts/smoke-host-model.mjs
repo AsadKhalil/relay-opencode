@@ -107,7 +107,9 @@ async function stop(instance) {
 try {
   await Promise.all(['project', 'config', 'data', 'cache', 'state'].map(name => mkdir(join(root, name), { recursive: true })));
   const git = async (...args) => (await execFile('git', ['-C', project, ...args], { timeout: 20_000, env: baseEnv })).stdout.trim();
-  await git('init', '-q'); await writeFile(join(project, 'a.txt'), 'one\n'); await git('add', 'a.txt');
+  // Without this the host's own snapshot of the project copies all of node_modules at the first message: 188 s on 23 Dec, later over 300.
+  await git('init', '-q'); await writeFile(join(project, '.gitignore'), 'node_modules\n');
+  await writeFile(join(project, 'a.txt'), 'one\n'); await git('add', 'a.txt', '.gitignore');
   await git('-c', 'user.name=Smoke', '-c', 'user.email=smoke@example.invalid', 'commit', '-qm', 'synthetic baseline');
   const pack = JSON.parse((await npm(['pack', '--json', '--pack-destination', root], repo)).stdout)[0];
   await writeFile(join(project, 'package.json'), JSON.stringify({ name: 'smoke-project', private: true }));

@@ -1966,4 +1966,6 @@ The size question and the "use it for" question read the same text as the mode q
 - The mark for the lines had never been tried on today's wording, and that misses it by as much. What got worse is one case: "fix it" after a failed try went to the small line at 66%, before at 26%, which is under Relay's 50% for a line. Without lines Relay asks for the size, and there no failed try was called small.
 - The code sends what was measured, letter for letter: compared for all 134 cases of the test (118 with a reply, 16 without one, where nothing changed).
 
+**On real servers.** The host smoke passes with this wording on the 2.3.0, 2.5.1 and 2.6.7 CLIs (115, 103 and 131 seconds), with mock models and a mock decision model. Before that it had failed on all three, at the first plain message and before Relay decides anything. The cause was the test project: it had no `.gitignore`, so OpenCode's own snapshot of the project first copied the 8,886 files of `node_modules`. That took 188 seconds in the morning and over 300 later, on a busy PC, and 300 is the longest the test waits for an answer. The project has a `.gitignore` now.
+
 **Not tested:** the lines, the sizes and a message at the 4,000 limit with the new wording on Clef, and what the section above lists.
