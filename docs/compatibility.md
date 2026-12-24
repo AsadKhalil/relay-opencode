@@ -1969,3 +1969,16 @@ The size question and the "use it for" question read the same text as the mode q
 **On real servers.** The host smoke passes with this wording on the 2.3.0, 2.5.1 and 2.6.7 CLIs (115, 103 and 131 seconds), with mock models and a mock decision model. Before that it had failed on all three, at the first plain message and before Relay decides anything. The cause was the test project: it had no `.gitignore`, so OpenCode's own snapshot of the project first copied the 8,886 files of `node_modules`. That took 188 seconds in the morning and over 300 later, on a busy PC, and 300 is the longest the test waits for an answer. The project has a `.gitignore` now.
 
 **Not tested:** the lines, the sizes and a message at the 4,000 limit with the new wording on Clef, and what the section above lists.
+
+## 2026-12-23 (night) — OpenCode updates Relay by itself (Windows 11; OpenCode CLI 2.5.1 and 2.6.7 from npm, isolated; a pretend registry)
+
+What happens to someone with `relay-opencode@latest` when a new version comes out? A pretend npm registry on this PC answered for `relay-opencode` and sent every other request on to npm. OpenCode started while it named 0.2.4, and settings were saved. Then the registry named a packed build of the branch `v0.3` as 0.3.0 and `latest`, and OpenCode was started again.
+
+- **Both versions moved to 0.3.0 by themselves.** Nothing was pressed and nothing was asked. The plugin list said `outdated` and `updating` two to three seconds after the start, and 0.3.0 ran 144 seconds after it, without another restart. The settings were the same as before.
+- On 2.5.1 the list then showed Relay with `server` and `tui` and no `gui`: the panel is gone there. On 2.6.7 it showed `gui`, which 0.2.4 cannot have there.
+- The server that was running when the new version came out did not change in the 20 seconds it was left running. By OpenCode's source (2.6.7, `packages/core/src/plugin/supervisor.ts`) it looks at each start and each reload of the plugins, and every 24 hours, and it goes back to the old version when the new one fails to load. The last two were not seen.
+- 2.3.0 does not do this: its program does not contain that code, and on 1 Dec its update had to be pressed.
+
+So a version that becomes `latest` reaches everyone with that entry on 2.5.1 or newer, also the owner. A 0.3 as `latest` takes the panel from people who are still on 2.5, without their doing anything.
+
+**Not tested:** the versions between 2.3.0 and 2.5.1, npm itself, macOS and Linux.

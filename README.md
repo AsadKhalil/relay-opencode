@@ -93,7 +93,7 @@ To remove Relay, run `opencode plugin remove` with its entry, such as `relay-ope
 
 ## Update
 
-- **Installed as `relay-opencode@latest`:** when a newer Relay is out, the last row of the Relay panel shows **Update Relay**. Press it: OpenCode downloads the new version and reloads Relay, in about two minutes. Do it when no chat is working.
+- **Installed as `relay-opencode@latest`:** OpenCode 2.5.1 and newer installs a newer Relay by itself in the first minutes after it starts. On an older OpenCode, the last row of the Relay panel shows **Update Relay** when a newer Relay is out. Press it: OpenCode downloads the new version and reloads Relay, in about two minutes. Do it when no chat is working.
 - **Installed as a fixed version** (such as `relay-opencode@0.2.3`; the panel says so): it cannot update itself. Switch it to `@latest` once, then quit and reopen OpenCode:
 
   ```sh
