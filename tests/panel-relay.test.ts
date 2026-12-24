@@ -61,7 +61,10 @@ test('a save that does not name the backup leaves it as it is', async () => {
 
 test('the list of models can be searched, filtered and ordered, and says how many it shows', async () => {
   const app = await relay({ stored: scores(['big', 50], ['small', 20]) }), adds = () => app.names('button').filter(name => name.startsWith('Add ') && name.includes(' from ')).map(name => name.split(' ')[1]);
+  const columns = () => app.texts().filter(text => ['$/M IN·OUT', 'INDEX', 'CTX'].includes(text)).length;
+  assert.equal(columns(), 3);
   await app.press('Add a model to Plan');
+  assert.equal(columns(), 6, 'the list names its columns too');
   assert.deepEqual([adds(), app.sees('3 of 3 models')], [['Big', 'Small', 'Other'], true]);
   assert.deepEqual(app.options('Provider'), ['All providers (3)', 'p (2)', 'q (1)']);
   await app.pick('Order', 'Cheapest first'); assert.deepEqual(adds(), ['Small', 'Big', 'Other'], 'a price not listed comes last');
@@ -97,6 +100,28 @@ test('an effort is changed on the strip, and one that is taken is not offered', 
   assert.deepEqual(strips(), before, 'the strip stays the same one for the app, so the keyboard stays on it');
   assert.deepEqual(saved(app).modes.plan, [choice('big', 'low', 'hard design'), choice('big')], 'the line goes along');
   assert.equal(app.value('What big at low is for in Plan'), 'hard design');
+});
+
+test('a change shows at once, so the next one is made on it and none is lost', async () => {
+  const app = await relay({ stored: settings(), models: { '/one': [listed('p', 'big', { variants: ['low', 'medium', 'high'] }), listed('p', 'small')] } }), slow = app.hold('saveRelay');
+  await app.pick('Effort for big at high in Plan', 'low');
+  await app.pick('Effort for big at low in Plan', 'medium');
+  assert.equal(app.value('What big at medium is for in Plan'), 'hard design');
+  await app.type('What big at medium is for in Plan', 'architecture'); await app.leave('What big at medium is for in Plan');
+  await app.press('Remove p / small from Execute');
+  assert.deepEqual([app.asked('saveRelay').length, app.sees('None yet: /relay leaves the chat as it is for Execute.'), app.sees('2 models available · saving…')], [1, true, true], 'saved one after the other');
+  await slow.end();
+  assert.deepEqual([saved(app).modes, app.value('What big at medium is for in Plan'), app.sees(/saving…/)], [{ ...NONE, plan: [choice('big', 'medium', 'architecture')] }, 'architecture', false]);
+  const again = app.hold('saveRelay');
+  await app.pick('Effort for big at medium in Plan', 'high'); await app.press('Remove p / big / high from Plan');
+  await again.end();
+  assert.deepEqual(saved(app).modes, NONE);
+});
+
+test('the text cursor and a selection are drawn as they move', async () => {
+  const app = await relay({ stored: settings() }), line = 'What big at high is for in Plan';
+  await app.type(line, 'hard design'); await app.press('Add a model to Plan');
+  for (const name of [line, 'Search models', 'A sample message to try the decider with']) { await app.type(name, 'some words'); app.tree(); await app.select(name, 4); app.tree(); await app.select(name, 0, 4); app.tree(); }
 });
 
 test('a "use it for" line is saved when the field is left or Enter is pressed, tidied, and only when it changed', async () => {
@@ -143,6 +168,29 @@ test('a line left just before another press is kept: changes are saved one after
   assert.equal(app.sees(/saving…/), false);
 });
 
+test('the changes that were made before a folder was loaded are kept', async () => {
+  const app = await relay({ stored: settings() });
+  app.unload('/one', 1000); await app.pick('Effort for big at high in Plan', 'low'); await app.pass(4000);
+  assert.deepEqual([saved(app).modes.plan, app.sees(/unavailable/)], [[choice('big', 'low', 'hard design')], false]);
+  app.unload('/two', 3000); await app.show('ses-2', 'models');
+  assert.ok(app.sees('Loading…') && !app.sees(/unavailable/));
+  await app.pass(8000);
+  assert.ok(app.sees('big') && app.sees('3 models available') && !app.sees(/unavailable/));
+});
+
+test("a change of the decider is left out when another window has chosen another model since", async () => {
+  const deciders = [listed('d', 'judge', { variants: ['low', 'high'] }), listed('d', 'spare'), listed('d', 'third')], THIRD = { providerID: 'd', id: 'third', variant: null };
+  for (const change of [(app: Awaited<ReturnType<typeof relay>>) => app.pick('Effort for the decider', 'high'), (app: Awaited<ReturnType<typeof relay>>) => app.press('Remove the decider d / judge')]) {
+    const app = await relay({ stored: settings(), deciders });
+    app.data.set('relay/settings', { ...saved(app), revision: 4, decider: THIRD });
+    await change(app);
+    assert.deepEqual([saved(app).decider, app.sees('third'), app.sees(/stale/i)], [THIRD, true, false], 'and the panel shows that one');
+  }
+  const app = await relay({ stored: settings(), deciders });
+  await app.pick('Effort for the decider', 'high');
+  assert.deepEqual(saved(app).decider, { ...JUDGE, variant: 'high' });
+});
+
 test("a change that another window's save got ahead of is made again on what that window saved", async () => {
   const app = await relay({ stored: settings() });
   app.data.set('relay/settings', { ...saved(app), revision: 4, modes: { ...saved(app).modes, review: [choice('big')] } });
@@ -156,10 +204,20 @@ test("a save that is refused shows the server's own words, and the next one clea
   await app.press('Add a model to Plan');
   app.break('saveRelay', 422, 'Selected model or variant is unavailable');
   await app.press('Add Small from p to Plan');
-  assert.ok(app.sees('Selected model or variant is unavailable'));
-  assert.deepEqual(saved(app).modes.plan, []);
+  assert.ok(app.texts().includes('Could not save: Selected model or variant is unavailable'));
+  assert.equal(texts(all(app.tree()).find(node => node.props.key === 'body')!).some(text => text.includes('is unavailable')), false, 'it stands under the board, so it is on the screen wherever the board is scrolled to');
+  assert.deepEqual([saved(app).modes.plan, app.sees('None yet: /relay leaves the chat as it is for Plan.')], [[], true], 'the model is off the board again');
   app.mend(); await app.press('Add Small from p to Plan');
   assert.deepEqual([app.sees('Selected model or variant is unavailable'), saved(app).modes.plan], [false, [choice('small')]]);
+});
+
+test('a line that can not be saved stays in its field, and Enter tries again', async () => {
+  const app = await relay({ stored: settings() }), line = 'What big at high is for in Plan';
+  app.break('saveRelay', 0, 'connection refused');
+  await app.type(line, 'architecture'); await app.leave(line);
+  assert.deepEqual([app.value(line), app.sees('connection refused'), saved(app).modes.plan], ['architecture', true, [choice('big', 'high', 'hard design')]]);
+  app.mend(); await app.enter(line);
+  assert.deepEqual([app.value(line), app.sees('connection refused'), saved(app).modes.plan], ['architecture', false, [choice('big', 'high', 'architecture')]]);
 });
 
 test('an older answer that comes late does not undo a save on the screen', async () => {
@@ -298,11 +356,11 @@ test('the drawers explain how Relay works and what goes with every review', asyn
 
 test('when the settings can not be loaded, the panel says why, and Refresh tries again', async () => {
   const app = await openApp({ stored: settings() });
-  app.break('getRelay', 0, 'connection refused'); await app.open('models');
-  assert.ok(app.sees(/Could not load Relay's settings: connection refused/));
+  app.break('getRelay', 0, 'POST /api/rpc/relay-opencode/getRelay?location%5Bdirectory%5D=C%3A%5Cwork: connection failed: refused'); await app.open('models');
+  assert.ok(app.texts().includes("Could not load Relay's settings: connection failed: refused"), 'without the address of the request, which the app puts in front');
   assert.equal(app.names('button').some(name => name.startsWith('Add a model')), false, 'nothing to change that could overwrite what is saved');
   app.mend(); await app.press('Refresh');
-  assert.ok(app.sees('judge') && !app.sees(/connection refused/));
+  assert.ok(app.sees('judge') && !app.sees(/connection failed/));
 });
 
 test('lists that are late or missing do not hold the rest up', async () => {
@@ -312,6 +370,14 @@ test('lists that are late or missing do not hold the rest up', async () => {
   assert.ok(app.sees('judge') && app.sees('big'));
   await app.press('Show How Relay works');
   assert.ok(app.sees('Index: not shown (no).'));
+});
+
+test('when only the list of models can not be loaded, that is what it says', async () => {
+  const app = await openApp({ stored: settings() });
+  app.break('listModels', 0, 'timed out'); await app.open('models');
+  assert.ok(app.sees('judge') && app.sees('Could not load the models: timed out') && !app.sees(/Could not load Relay's settings/));
+  app.mend(); await app.press('Refresh');
+  assert.ok(app.sees('3 models available') && !app.sees(/timed out/));
 });
 
 test("another project's chat gets its own models, and never the first one's", async () => {

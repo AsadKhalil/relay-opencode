@@ -4,10 +4,12 @@
 //   npm run build && RELAY_SMOKE_CLI=<opencode 2.6.4 or newer> RELAY_LAB_APP=<opencode-desktop of the same version, a copy of its own> npm run lab:panel
 //
 // The app loads this folder, so a new build shows after /open. With `-- --packed` it gets the packed build instead, installed as npm does it.
+// RELAY_LAB_HOST=127.0.0.2 makes the app take the server for one on another computer: it counts only localhost, 127.0.0.1 and ::1 as this one.
 // It prints a port on 127.0.0.1. Each step is one request with its text as the body: curl 127.0.0.1:<port>/click -d "Add a model to Plan"
 //   /click <a label or a part of it>, or =<a whole id>      /type <text>   /key ctrl+shift+p   /scroll down 690 900 5   /move 10 10
 //   /see <text>   what is on the screen and holds it        /shot <name>  a picture; it prints where
 //   /look {"theme":"dark","w":920,"h":1300,"scale":2}      for the next /open       /open  the app afresh       /stop
+//   /restart 5   OpenCode's server afresh, as after a crash, five seconds later
 // Seen working on Windows only (2.6.7, 23 Dec 2026).
 import { execFile as execFileCallback, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -79,8 +81,13 @@ await writeFile(join(project, 'opencode.json'), JSON.stringify({
     }),
   },
 }));
-const port = await free(), url = `http://127.0.0.1:${port}`, server = spawn(cli, ['serve', '--hostname', '127.0.0.1', '--port', String(port)], { cwd: project, env, stdio: ['ignore', 'pipe', 'pipe'] });
-let log = '', desktop, socket; for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { log = (log + chunk).slice(-4000); });
+const port = await free(), host = process.env.RELAY_LAB_HOST ?? '127.0.0.1', url = `http://${host}:${port}`;
+let log = '', desktop, socket, server;
+const serve = () => {
+  server = spawn(cli, ['serve', '--hostname', host, '--port', String(port)], { cwd: project, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { log = (log + chunk).slice(-4000); });
+};
+serve();
 const stop = async code => {
   for (const child of [desktop, server]) if (child && child.exitCode === null) { const gone = once(child, 'exit'); child.kill(); await Promise.race([gone, sleep(5000)]); }
   await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }).catch(error => console.warn(`Could not remove ${root}: ${error?.code ?? error}`));
@@ -137,6 +144,7 @@ const steps = {
   shot: async text => { const file = join(tmpdir(), 'relay-lab-shots', `${text.replace(/[^\w-]/g, '') || 'shot'}.png`); await mkdir(dirname(file), { recursive: true }); await writeFile(file, Buffer.from((await drive('ui.captureImage')).data, 'base64')); return file; },
   look: text => JSON.stringify(Object.assign(look, JSON.parse(text))),
   open: () => open().then(() => 'open'),
+  restart: async text => { const gone = once(server, 'exit'); server.kill(); await gone; await sleep(1000 * Number(text || 0)); serve(); return 'started again'; },
   stop: () => { setTimeout(stop, 100, 0); return 'stopping'; },
 };
 const control = createHttpServer((req, res) => {

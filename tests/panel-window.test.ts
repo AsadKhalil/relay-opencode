@@ -36,6 +36,29 @@ test('without a decider the pill warns, and its row opens the Relay panel', asyn
   assert.equal(app.state('models'), 'visible');
 });
 
+test('a chat in a folder that OpenCode has not loaded yet gets its pill once it has', async () => {
+  const app = await openApp({ stored: chosen });
+  app.unload('/two', 3000); await app.show('ses-2');
+  assert.equal(app.pill(), null);
+  await app.pass(4000);
+  assert.deepEqual(pillOf(app), ['Relay off', null, null]);
+});
+
+test('after an hour without use the first press on the pill counts, and nobody is told of the wait', async () => {
+  const app = await openApp({ stored: chosen });
+  app.unload('/one', 1000); await app.pressPill('toggle'); await app.pass(4000);
+  assert.deepEqual([pillOf(app), app.data.get('relay/on/ses-1'), app.toasts], [['Relay on', 'success', null], true, []]);
+  app.break('setRelayChat', 503); await app.pressPill('toggle'); app.mend(); await app.pass(1000);
+  assert.deepEqual([pillOf(app), app.toasts], [['Relay off', null, null], []], 'nor while OpenCode is starting');
+});
+
+test('a server without Relay is asked a few times, then left alone', async () => {
+  const app = await openApp({ stored: chosen, away: ['getRelayChat'] }), count = () => app.asked('getRelayChat').length;
+  await app.pass(60_000);
+  const asked = count(); await app.pass(600_000);
+  assert.deepEqual([app.pill(), asked > 1 && asked < 10, count()], [null, true, asked]);
+});
+
 test('a switch that fails says why, and the pill keeps what is true', async () => {
   const app = await openApp({ stored: chosen });
   app.break('setRelayChat', 0, 'connection refused');
@@ -76,6 +99,13 @@ test('a notice of the chat on the screen is shown, and the pill is brought up to
   assert.deepEqual([app.toasts, pillOf(app)], [['info: Relay: Relay is on in this chat.'], ['Relay on', 'success', null]]);
   await app.event('rpc.relay-opencode.notice', { sessionID: 'ses-2', message: 'Elsewhere.' });
   assert.equal(app.toasts.length, 1);
+});
+
+test('a panel that comes from a server on another computer works like any other', async () => {
+  const from = 'http://192.0.2.7:4096', app = await openApp({ stored: chosen, from, chats: [{ id: 'ses-1', serverId: from, directory: '/one', busy: false }] });
+  assert.deepEqual([app.commands(), pillOf(app)], [['Open Relay', 'Open Relay usage'], ['Relay off', null, null]]);
+  await app.event('rpc.relay-opencode.notice', { sessionID: 'ses-1', message: 'Relay is on in this chat.' });
+  assert.deepEqual(app.toasts, ['info: Relay: Relay is on in this chat.']);
 });
 
 test('when the connection comes back, what is on the screen is asked for again', async () => {

@@ -33,11 +33,19 @@ export function calls(ctx: WindowContext) {
     /** Fired after every change of what is shown: the app then draws again. */
     changed,
     placeOf: (chat: Chat): Place => ({ server: Sessions.Get(chat.sessionId)?.serverId, directory: chat.directory }),
-    /** One of Relay's calls. A refusal is thrown in the server's own words. */
+    /**
+     * One of Relay's calls. A refusal is thrown in the server's own words, a failure in the app's, without the address that it puts in front.
+     * OpenCode loads a folder's plugins at the first call for it, and puts them away after about an hour without use. Until they are loaded it
+     * refuses the call before anything is done, so the call is made again.
+     */
     async ask<M extends keyof Answers>(place: Place, method: M, input: object = {}): Promise<Answers[M]> {
-      const answer = await Server.RpcAsync('relay-opencode', method, input, { directory: place.directory, ...(place.server ? { server: place.server } : {}), timeout: 60 });
-      if (answer.ok && answer.json) return answer.json.output;
-      throw new Error(answer.json?.message || answer.error || `Relay did not answer (${answer.status}).`);
+      // shortcut: six tries in 15 seconds. A folder that takes longer shows the refusal, until Refresh or the next thing that happens in the chat.
+      for (let pause = 0.5; ; pause *= 2) {
+        const answer = await Server.RpcAsync('relay-opencode', method, input, { directory: place.directory, ...(place.server ? { server: place.server } : {}), timeout: 60 });
+        if (answer.ok && answer.json) return answer.json.output;
+        if (pause > 8 || (answer.status !== 503 && answer.json?.type !== 'rpc.unavailable')) throw new Error(answer.json?.message || answer.error?.replace(/^[A-Z]+ \/\S+ /, '') || `Relay did not answer (${answer.status}).`);
+        await task.wait(pause);
+      }
     },
     /** Marks answers for `part` that are still on their way as out of date: they are dropped when they come. */
     outdate,

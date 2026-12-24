@@ -37,12 +37,16 @@ class Signal {
   Version() { return this.fired; }
 }
 class Editor {
-  private text: string; private focused = false; private edits = 0;
+  private text: string; private focused = false; private edits = 0; private at: [from: number, to: number];
   readonly Changed = new Signal(); readonly Submitted = new Signal(); readonly FocusChanged = new Signal(); readonly KeyPressed = new Signal();
-  constructor(initial = '', private readonly later: (work: () => void) => void) { this.text = initial; }
+  constructor(initial = '', private readonly later: (work: () => void) => void) { this.text = initial; this.at = [initial.length, initial.length]; }
   Text() { return this.text; }
-  SetText(text: string) { if (text === this.text) return; this.text = text; this.edits++; this.later(() => this.Changed.Fire(this.text)); }
+  SetText(text: string) { if (text === this.text) return; this.text = text; this.at = [text.length, text.length]; this.edits++; this.later(() => this.Changed.Fire(this.text)); }
   Version() { return this.edits; }
+  /** Moves the text cursor, or selects. Only the version tells: no event does. */
+  SetSelectionUtf16(from: number, to: number) { this.at = [from, to]; this.edits++; return true; }
+  /** What a drawing of the field shows. */
+  look() { return [this.text, this.focused, ...this.at]; }
   Focused() { return this.focused; }
   Focus() { this.turn(true); }
   Blur() { this.turn(false); }
@@ -64,7 +68,7 @@ const widgets = {
   text: (content: string | number, props = {}): Node => ({ type: 'text', props, children: [], text: String(content) }),
   rich: (items: ({ text: string } | string)[], props = {}): Node => ({ type: 'text', props: { ...props, items }, children: [], text: items.map(item => typeof item === 'string' ? item : item.text).join('') }),
   icon: (name: string, props = {}): Node => ({ type: 'icon', props: { name, ...props }, children: [], text: '' }),
-  field: (props: Record<string, any>): Node => { if (props.variant === 'bare' && ('size' in props || 'disabled' in props)) throw new Error('a bare field takes no size and no disabled (2.6.7)'); return { type: 'field', props, children: [], text: '' }; },
+  field: (props: Record<string, any>): Node => { if (props.variant === 'bare' && ('size' in props || 'disabled' in props)) throw new Error('a bare field takes no size and no disabled (2.6.7)'); return { type: 'field', props: { ...props, drawn: props.editor.look() }, children: [], text: '' }; },
   virtualList: (props: Record<string, any>): Node => ({ type: 'virtualList', props, children: Array.from({ length: Math.min(props.count, 60) }, (_, at) => props.renderRow(at)), text: '' }),
 };
 
@@ -77,8 +81,10 @@ export const nameOf = (node: Node) => node.props.label ?? (node.text || texts(no
 export type Options = {
   models?: Record<string, ReturnType<typeof listed>[]>; deciders?: ReturnType<typeof listed>[]; stored?: Record<string, unknown>; fetcher?: typeof fetch;
   now?: string; offset?: number; dark?: boolean; chats?: Chat[]; decisions?: (request: any) => unknown;
-  /** Calls that fail from the start, as on a server without Relay. */
+  /** Calls that a server without Relay refuses, for ever. */
   away?: string[];
+  /** The server that the panel's file came from, when that is not on this computer: the app then keeps the panel to that server. */
+  from?: string;
 };
 export async function openApp(options: Options = {}) {
   const chats = new Map((options.chats ?? [{ id: 'ses-1', serverId: 'local', directory: '/one', busy: false }, { id: 'ses-2', serverId: 'local', directory: '/two', busy: false }]).map(chat => [chat.id, chat]));
@@ -116,7 +122,9 @@ export async function openApp(options: Options = {}) {
     })());
     return found;
   };
-  const sent: Sent[] = [], held = new Map<string, (() => void)[]>(), broken = new Map<string, { status: number; error?: string }>((options.away ?? []).map(method => [method, { status: 404 }]));
+  /** What OpenCode answers while a folder's plugins are not loaded, or when none of them has the call (2.6.4 and 2.6.7). */
+  const unavailable = { ok: false, status: 400, json: { _tag: 'RpcError', type: 'rpc.unavailable', message: `RPC is unavailable: ${RelayRpc.id}` }, text: '' };
+  const sent: Sent[] = [], held = new Map<string, (() => void)[]>(), broken = new Map<string, object>((options.away ?? []).map(method => [method, unavailable])), asleep = new Map<string, { takes: number; till?: number }>();
   const RpcAsync = async (id: string, method: string, input: unknown = {}, to: { directory?: string; server?: string } = {}) => {
     assert.equal(id, RelayRpc.id);
     const declared = (RelayRpc.methods as Record<string, { input: unknown; output: unknown }>)[method], given = JSON.parse(JSON.stringify(input));
@@ -126,7 +134,9 @@ export async function openApp(options: Options = {}) {
     running++;
     try {
       const wrong = broken.get(method);
-      if (wrong) return { ok: false, status: wrong.status, text: '', error: wrong.error };
+      if (wrong) return wrong;
+      const late = asleep.get(to.directory!);
+      if (late) { late.till ??= now + late.takes; if (now < late.till) return unavailable; asleep.delete(to.directory!); }
       let answer: object;
       try {
         const output = await (await server(to.directory!))[method](given);
@@ -140,7 +150,7 @@ export async function openApp(options: Options = {}) {
   };
 
   // ---- the window ----
-  const events = new Map<string, Signal>(), routedChanged = new Signal(), sessionChanged = new Signal();
+  const events: { name: string; server: string | undefined; signal: Signal }[] = [], routedChanged = new Signal(), sessionChanged = new Signal();
   const panels = new Map<string, any>(), commands = new Map<string, any>(), states = new Map<string, Map<string, string>>(), memos = new Map<string, { version: unknown; node: Node | null }>();
   let pill: any = null, focus: string | null = null;
   const toasts: string[] = [], dialogs: Record<string, any>[] = [], replies: (string | null)[] = [];
@@ -155,7 +165,10 @@ export async function openApp(options: Options = {}) {
   const ClosePanel = (id: string) => { statesOf(routed!.id).set(id, 'closed'); panels.get(id).onClose?.(propsOf()); };
   const toast = (kind: string) => (title: string, text = '') => { toasts.push(`${kind}: ${title}: ${text}`); };
   const services = {
-    Server: { RpcAsync, OnEvent: (name: string) => { let found = events.get(name); if (!found) events.set(name, found = new Signal()); return found; }, Connected: new Signal() },
+    Server: { RpcAsync, OnEvent: (name: string, to: { server?: string } = {}) => {
+      if (options.from && to.server && to.server !== options.from) throw new Error('Remote plugin cannot subscribe to events from another server');
+      const signal = new Signal(); events.push({ name, server: to.server ?? options.from, signal }); return signal;
+    }, Connected: new Signal() },
     Sessions: { Get: (id: string) => chats.get(id) ?? null, Routed: () => routed, RoutedChanged: routedChanged, Changed: sessionChanged },
     Layout: { OpenPanel, ClosePanel, TogglePanel: (id: string) => statesOf(routed!.id).get(id) === 'visible' ? ClosePanel(id) : OpenPanel(id), PanelState: (id: string, chat?: string) => statesOf(chat ?? routed!.id).get(id) ?? 'closed', Focus: (key: string) => { focus = key; } },
     Dialog: { PromptAsync: async (spec: Record<string, any>) => { dialogs.push(spec); return replies.shift() ?? null; } },
@@ -175,7 +188,7 @@ export async function openApp(options: Options = {}) {
   const inside = vm.createContext({
     module, exports: module.exports, console, require: (name: string) => name === '@opencode/ui' ? widgets : { contract: '1.22', defineWindow: (setup: unknown) => ({ setup }) },
     setTimeout: (work: () => unknown, ms = 0) => timer(work, ms, null), clearTimeout: stop, setInterval: (work: () => unknown, ms = 0) => timer(work, ms, ms), clearInterval: stop,
-    task: { defer: (work: (...args: any[]) => unknown, ...args: any[]) => { soon.push(() => work(...args)); }, delay: (seconds: number, work: (...args: any[]) => unknown, ...args: any[]) => timer(() => work(...args), seconds * 1000, null), wait: () => new Promise<void>(done => { soon.push(done); }) },
+    task: { defer: (work: (...args: any[]) => unknown, ...args: any[]) => { soon.push(() => work(...args)); }, delay: (seconds: number, work: (...args: any[]) => unknown, ...args: any[]) => timer(() => work(...args), seconds * 1000, null), wait: (seconds = 0) => new Promise<void>(done => { if (seconds) timer(done, seconds * 1000, null); else soon.push(done); }) },
   });
   vm.runInContext(`delete globalThis.Intl;
     for (const name of ['getTimezoneOffset', 'getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'toLocaleString', 'toLocaleDateString', 'toLocaleTimeString', 'toDateString', 'toString']) Date.prototype[name] = () => { throw new Error('Date.' + name + ' is local time, and the engine has none'); };
@@ -194,6 +207,9 @@ export async function openApp(options: Options = {}) {
     } };
     const node = panels.get(id).render(view, propsOf()) as Node;
     for (const item of all(node)) { const named = item.children.flatMap(child => child.props.key ? [child.props.key] : []); assert.equal(new Set(named).size, named.length, `keys of neighbours differ: ${named.join(', ')}`); }
+    // The app draws a field as it was when the panel built it, so a cursor or a selection that the memo's version leaves out stands still on the screen (2.6.7).
+    for (const item of all(node)) if (item.type === 'field') assert.deepEqual(Array.from(item.props.drawn), item.props.editor.look(), `${nameOf(item)}: drawn with its text, its cursor and its selection`);
+    for (const item of all(node)) if (item.type === 'select') assert.ok(item.props.options.some((option: { value: string }) => option.value === item.props.value), `${nameOf(item)}: what is chosen is one of its options, else the app shows an empty list`);
     // The app looks a list's button up in the whole window by its key alone, to open the list beside it and to give the keyboard back.
     const lists = all(node).flatMap(item => item.type === 'select' ? [String(item.props.key)] : []);
     assert.equal(new Set(lists).size, lists.length, `every list has a key of its own: ${lists.join(', ')}`);
@@ -226,6 +242,8 @@ export async function openApp(options: Options = {}) {
     /** Types in a field and stays in it. */
     async type(name: string, text: string) { const editor = field(name); editor.Focus(); editor.SetText(text); await settle(); },
     async leave(name: string) { field(name).Blur(); await settle(); },
+    /** Moves the text cursor in a field, or selects a part of its text. */
+    async select(name: string, from: number, to = from) { field(name).SetSelectionUtf16(from, to); await settle(); },
     async enter(name: string) { const node = find('field', name, item => item.type === 'field'); void node.props.onSubmit?.({ kind: 'submit', text: node.props.editor.Text() }); node.props.editor.Submitted.Fire(node.props.editor.Text()); await settle(); },
     async key(name: string, key: string) {
       const node = find('field', name, item => item.type === 'field'); if (node.props.keys?.includes(key)) node.props.editor.KeyPressed.Fire(key);
@@ -239,7 +257,8 @@ export async function openApp(options: Options = {}) {
     async show(chat: string, panel?: string) { routed = chats.get(chat)!; if (panel) statesOf(chat).set(panel, 'visible'); routedChanged.Fire(routed); await settle(); },
     async work(chat: string, busy: boolean) { chats.get(chat)!.busy = busy; sessionChanged.Fire(chats.get(chat)); await settle(); },
     async connection(up: boolean) { services.Server.Connected.Fire(up); await settle(); },
-    async event(name: string, value: unknown) { events.get(name)?.Fire({ type: name, data: value, serverId: 'local' }); await settle(); },
+    /** An event of a server: the chat's own, unless `serverId` names another. Who names no server hears that of the chat on the screen. */
+    async event(name: string, value: unknown, serverId = routed!.serverId) { for (const item of events) if (item.name === name && (item.server === '*' || serverId === (item.server ?? routed!.serverId))) item.signal.Fire({ type: name, data: value, serverId }); await settle(); },
     pill: () => pill.show(propsOf()) as { label: string; icon?: string; tone?: string; rows: { id: string; label: string; run?: () => void }[] } | null,
     async pressPill(row: string) { pill.show(propsOf()).rows.find((item: { id: string }) => item.id === row).run(); await settle(); },
     light(night: boolean) { dark = night; },
@@ -251,7 +270,9 @@ export async function openApp(options: Options = {}) {
     },
     /** Holds back the answers to one call. Each `release` gives the panel one of them, the oldest first, or the one at `at`. */
     hold(method: string) { const gate: (() => void)[] = []; held.set(method, gate); return { waiting: () => gate.length, release: async (at = 0) => { gate.splice(at, 1)[0]!(); await settle(); }, end: async () => { held.delete(method); while (gate.length) gate.shift()!(); await settle(); } }; },
-    break(method: string, status = 0, error?: string) { broken.set(method, { status, error }); }, mend() { broken.clear(); },
+    break(method: string, status = 0, error?: string) { broken.set(method, { ok: false, status, text: '', error }); }, mend() { broken.clear(); },
+    /** OpenCode has not loaded this folder, or has put it away: the first call for it starts that, and until it is done every call is refused. */
+    unload(directory: string, takes: number) { asleep.set(directory, { takes }); },
     asked: (method: string) => sent.filter(item => item.method === method),
     answer(reply: string | null) { replies.push(reply); },
     server,

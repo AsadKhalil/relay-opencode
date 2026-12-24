@@ -46,6 +46,7 @@ module.exports = plugin.defineWindow(ctx => {
     // What a reply took is written down just after the chat is done.
     if (!busy) task.delay(2, news, true);
   });
-  Server.OnEvent<{ sessionID: string; message: string }>('rpc.relay-opencode.notice', { server: '*' }).Connect(({ data }) => { if (data?.sessionID === here()?.sessionId) { Toast.Info('Relay', data.message); news(); } });
+  // Of the server of the chat on the screen. To ask for every server's is refused, and stops the whole panel, when Relay runs on another computer.
+  Server.OnEvent<{ sessionID: string; message: string }>('rpc.relay-opencode.notice').Connect(({ data }) => { if (data?.sessionID === here()?.sessionId) { Toast.Info('Relay', data.message); news(); } });
   show();
 });

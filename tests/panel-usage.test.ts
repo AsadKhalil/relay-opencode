@@ -100,6 +100,13 @@ test('the filters name what the range holds, and two folders with one name are t
   assert.deepEqual([last(app).input.project, app.sees('Filtered: 1 filter')], ['/srv/site', true]);
   await app.pick('Project', 'All projects'); await app.pick('Provider', 'q'); await app.pick('Relay on or off', 'Relay off');
   assert.deepEqual([last(app).input.project, last(app).input.provider, last(app).input.relay, app.sees('Filtered: 2 filters')], [null, 'q', 'off', true]);
+  await app.press('Today');
+  assert.deepEqual(app.options('Provider'), ['All providers', 'p', 'q'], 'a filter that is on stays in its list, also when the range has nothing of it');
+});
+
+test('the text cursor in the search is drawn as it moves', async () => {
+  const app = await usage(); await app.type('Search models', 'small');
+  for (const [from, to] of [[2, 2], [0, 3]] as const) { app.tree(); await app.select('Search models', from, to); app.tree(); }
 });
 
 test('it asks again every 30 seconds, but only while the tab is on the screen and no answer is awaited', async () => {

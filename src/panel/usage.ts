@@ -124,9 +124,9 @@ export function usagePanel(ctx: WindowContext, { ask, fresh, changed, placeOf }:
     const { totals, options, matching, first, before, credit } = value, add = (count: (total: UsageTotal) => number) => totals.reduce((sum, total) => sum + count(total), 0);
     const priced = totals.flatMap(total => total.cost === null ? [] : [parseUsd(total.cost)]), lent = totals.some(total => total.cost !== null && total.aaPriced), unpriced = add(total => total.unpriced);
     const read = add(total => total.input + total.cacheRead + total.cacheWrite), written = add(total => total.output + total.reasoning), filtered = narrowed() || filters.search;
-    /** "All …", or one value that the range has. */
+    /** "All …", or one value that the range has; the one that is on stays in the list when the range has none of it. */
     const pick = (name: string, all: string, values: readonly string[], now: string | null, set: (next: string | null) => void, label = (item: string) => item) =>
-      ui.select({ key: `relay-usage-${name}`, label: name, value: now ?? '*', options: [{ value: '*', label: all }, ...values.map(item => ({ value: item, label: label(item) }))], onChange: event => set(event.value === '*' ? null : event.value!) });
+      ui.select({ key: `relay-usage-${name}`, label: name, value: now ?? '*', options: [{ value: '*', label: all }, ...values.concat(now === null || values.includes(now) ? [] : now).map(item => ({ value: item, label: label(item) }))], onChange: event => set(event.value === '*' ? null : event.value!) });
     const one = <T extends string>(name: string, items: readonly (readonly [T, string])[], now: T, set: (next: T) => void) => ui.select({ key: `relay-usage-${name}`, label: name, value: now, options: items.map(([item, label]) => ({ value: item, label })), onChange: event => set(event.value as T) });
     const turn = (name: string) => () => { if (!open.delete(name)) open.add(name); changed.Fire(); };
     return [
@@ -170,7 +170,7 @@ export function usagePanel(ctx: WindowContext, { ask, fresh, changed, placeOf }:
   };
 
   return {
-    render: (view: View, chat: PanelProps) => view.Memo('usage', `${changed.Version()} ${view.dark} ${keyOf(chat)}`, () => draw(board(view.dark), chat)),
+    render: (view: View, chat: PanelProps) => view.Memo('usage', `${changed.Version()} ${typed.Version()} ${view.dark} ${keyOf(chat)}`, () => draw(board(view.dark), chat)),
     /** The tab came to the front, or shows another chat. */
     load,
   };

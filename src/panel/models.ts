@@ -25,11 +25,13 @@ const ROW = 42, RACK = 320;
 
 type Note = { text: string; bad: boolean };
 type Change = Partial<Pick<RelaySettings, 'modes' | 'decider'>> & { backup?: ModelChoice | null };
+/** Gives the parts to save, or null when nothing is different. `backup` is only named when it changes: left out, the server keeps it. */
+type Edit = (settings: RelaySettings) => Change | null;
 /** Whose list of models is open. */
 type Rack = Mode | 'decider' | 'backup';
 /** What is known of one project folder. A chat is drawn from its own folder's only, so another project's models never show in it. */
 type Home = Place & {
-  asked: boolean; waiting: number; decisions: Decision[]; models?: ListedModel[]; relay?: RelayView; scores?: { source: string | null; note: string | null; of: Map<string, Score> };
+  asked: boolean; waiting: number; decisions: Decision[]; models?: ListedModel[]; missing?: string; relay?: RelayView; /** On their way to the server. */ edits: Edit[]; scores?: { source: string | null; note: string | null; of: Map<string, Score> };
   own?: Record<Mode, OwnChoicePart>; spend?: { spent: string; tokens: string; replies: string }; error?: string; refused?: string; trying?: boolean; tried?: Note; keying?: boolean; keyNote?: Note;
 };
 type Rated = ListedModel & { score: Score | undefined; index: number | null; borrowed: ReturnType<typeof lentOf> };
@@ -51,23 +53,22 @@ function figuresOf(model: ListedModel, score: Score | undefined, variant: string
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, placeOf }: Calls) {
-  const { Dialog, I18n, Layout, System } = ctx.services, homes = new Map<string, Home>(), open = new Set<string>();
-  const field = () => { const editor = ctx.CreateEditor(), draw = () => changed.Fire(); editor.SetText(''); editor.Changed.Connect(draw); editor.FocusChanged.Connect(draw); return editor; };
+  const { Dialog, I18n, Layout, System } = ctx.services, homes = new Map<string, Home>(), open = new Set<string>(), fields: Editor[] = [];
+  const field = () => { const editor = ctx.CreateEditor(), draw = () => changed.Fire(); fields.push(editor); editor.SetText(''); editor.Changed.Connect(draw); editor.FocusChanged.Connect(draw); return editor; };
   const search = field(), sample = field();
   let rack: Rack | null = null, provider = '', order: TableOrder = 'provider', added = '';
 
   const homeOf = (chat: Chat) => {
     const place = placeOf(chat), key = `${place.server} ${place.directory}`;
-    let home = homes.get(key); if (!home) homes.set(key, home = { ...place, asked: false, waiting: 0, decisions: [] });
+    let home = homes.get(key); if (!home) homes.set(key, home = { ...place, asked: false, waiting: 0, decisions: [], edits: [] });
     return home;
   };
 
   // ---- loading ----
   const partOf = (home: Home, name: string) => `${name} ${home.server} ${home.directory}`;
   const part = <T>(home: Home, name: string, answer: Promise<T>, keep: (value: T) => void, miss: (why: string) => void = () => {}) => { home.waiting++; return fresh(partOf(home, name), answer.finally(() => { home.waiting--; }), keep, miss); };
-  const take = (home: Home, relay: RelayView) => { home.relay = relay; home.decisions = relay.decisions; home.error = undefined; if (!saves) fill(home); };
-  const failed = (home: Home) => (why: string) => { home.error = why; };
-  const loadSettings = (home: Home) => part(home, 'settings', ask(home, 'getRelay'), relay => take(home, relay), failed(home));
+  const take = (home: Home, relay: RelayView) => { home.relay = relay; home.decisions = relay.decisions; home.error = undefined; };
+  const loadSettings = (home: Home) => part(home, 'settings', ask(home, 'getRelay'), relay => take(home, relay), why => { home.error = why; });
   const loadOwn = (home: Home) => part(home, 'own', ask(home, 'getOwnChoice'), ({ modes }) => { home.own = modes; }, () => { home.own = undefined; });
   const loadRecent = (home: Home) => part(home, 'recent', ask(home, 'getRelayDecisions'), ({ decisions }) => { home.decisions = decisions; });
   const loadSpend = (home: Home) => {
@@ -82,33 +83,35 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
   };
   const load = (home: Home) => {
     home.asked = true; home.refused = undefined;
-    void loadSettings(home); void loadSpend(home);
-    void part(home, 'models', ask(home, 'listModels'), ({ models }) => { home.models = models.filter(model => model.enabled && model.status !== 'deprecated'); }, failed(home));
+    void loadSettings(home).then(() => fill(home)); void loadSpend(home);
+    void part(home, 'models', ask(home, 'listModels'), ({ models }) => { home.models = models.filter(model => model.enabled && model.status !== 'deprecated'); home.missing = undefined; }, why => { home.missing = why; });
     // Asked for apart from the rest: a list that is slow or missing holds nothing up. Relay's own choice is worked out from what this call stores, so it comes after.
     void part(home, 'scores', ask(home, 'listIntelligence'), ({ source, note, scores }) => { home.scores = { source, note, of: new Map(scores.map(score => [`${score.providerID}/${score.id}`, score])) }; }, why => { home.scores = { source: null, note: why, of: new Map() }; }).then(() => loadOwn(home));
     changed.Fire();
   };
 
   // ---- saving: one change after the other, each made on the newest settings, so a line left just before another press is not lost ----
-  let queue: Promise<void> = Promise.resolve(), saves = 0;
-  const save = async (home: Home, change: (settings: RelaySettings) => Change | null) => {
+  let queue: Promise<void> = Promise.resolve();
+  /** The settings as they are once the changes on their way are saved. The panel shows these, so the next change is made on what the person sees. */
+  const soon = (home: Home, { settings }: RelayView) => home.edits.reduce<RelaySettings>((now, change) => { const { backup = now.backup, ...next }: Change = change(now) ?? {}; return { ...now, ...next, backup: backup ?? undefined }; }, settings);
+  const save = async (home: Home, change: Edit) => {
     for (let again = true; ; again = false) {
       const settings = home.relay?.settings, next = settings && change(settings); if (!next) return;
       try {
         const relay = await ask(home, 'saveRelay', { revision: settings.revision, modes: settings.modes, decider: settings.decider, ...next });
-        outdate(partOf(home, 'settings')); home.refused = undefined; take(home, relay); void loadOwn(home); return;
+        outdate(partOf(home, 'settings')); home.refused = undefined; take(home, relay); fill(home); void loadOwn(home); return;
       } catch (error) {
-        const why = describeError(error, 'Could not save.');
+        const why = describeError(error, 'Relay did not answer.');
+        // Without `fill`: a line that could not be saved stays in its field.
         await loadSettings(home);
         // Another window saved first: the change is made once more, on what that window saved.
-        if (!again || !/stale settings/i.test(why)) { home.refused = why; return; }
+        if (!again || !/stale settings/i.test(why)) { home.refused = `Could not save: ${why}`; return; }
       }
     }
   };
-  /** `change` gives the parts to save, or null when nothing is different. `backup` is only named when it changes: left out, the server keeps it. */
-  const edit = (home: Home, change: (settings: RelaySettings) => Change | null) => {
-    saves++; changed.Fire();
-    queue = queue.then(() => save(home, change)).finally(() => { if (!--saves) fill(home); changed.Fire(); });
+  const edit = (home: Home, change: Edit) => {
+    home.edits.push(change); changed.Fire();
+    queue = queue.then(() => save(home, change)).finally(() => { home.edits.shift(); changed.Fire(); });
   };
   const editList = (home: Home, mode: Mode, change: (list: ModeChoice[]) => ModeChoice[]) => edit(home, ({ modes }) => ({ modes: { ...modes, [mode]: change(modes[mode]) } }));
 
@@ -128,7 +131,7 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
     return line;
   };
   /** Puts the saved lines in their fields, but never in the one that is being typed in. */
-  const fill = (home: Home) => { for (const mode of modes) for (const choice of home.relay?.settings.modes[mode] ?? []) { const { editor } = lineOf(home, mode, choice); if (!editor.Focused() && editor.Text() !== choice.useFor) editor.SetText(choice.useFor); } };
+  const fill = (home: Home) => { if (home.relay) for (const mode of modes) for (const choice of soon(home, home.relay).modes[mode]) { const { editor } = lineOf(home, mode, choice); if (!editor.Focused() && editor.Text() !== choice.useFor) editor.SetText(choice.useFor); } };
 
   // ---- what is pressed ----
   const turn = (name: string) => { if (!open.delete(name)) open.add(name); changed.Fire(); };
@@ -188,6 +191,7 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
         ui.select({ key: 'relay-provider', label: 'Provider', value: provider || '*', options: [{ value: '*', label: `All providers (${all.length})` }, ...providers.map(id => ({ value: id, label: `${id} (${all.filter(model => model.providerID === id).length})` }))], onChange: event => { provider = event.value === '*' ? '' : event.value!; changed.Fire(); } }),
         ui.select({ key: 'relay-order', label: 'Order', value: order, options: ORDERS, onChange: event => { order = event.value as TableOrder; changed.Fire(); } }),
       ]),
+      rows.length > 0 && ui.row({ w: 'full', gap: 6, pl: 4, pr: 53 }, [b.label('model', { grow: 1 }), ...b.headings()]),
       rows.length > 0 && ui.virtualList({ key: 'models', w: 'full', h: Math.min(RACK, rows.length * ROW), count: rows.length, estimatedRowHeight: ROW, version: `${changed.Version()} ${b.c.bay}`, rowKey: at => `${rows[at]!.providerID}/${rows[at]!.id}`, renderRow: row }),
       b.say(rows.length ? `${rows.length} of ${all.length} models` : 'No model matches. Try fewer words, or All providers.', { size: 11.5 }),
       rows.some(model => priceCell(model.cost, model.borrowed).endsWith('*')) && b.say(borrowedNote, { size: 11.5 }),
@@ -197,14 +201,15 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
   /** The decider or its backup: its strip, or the empty slot, and its list of models while that is open. */
   const controller = (b: Board, home: Home, relay: RelayView, backup: boolean) => {
     const what = backup ? 'backup' : 'decider', the = backup ? 'the backup decider' : 'the decider', { settings } = relay, choice = backup ? settings.backup : settings.decider, model = choice && offered(relay.deciders, choice);
-    const put = (next: ModelChoice | null) => edit(home, () => backup ? { backup: next } : { decider: next });
+    /** `now` is the one that is changed or taken away: when another window has chosen another model since, that one stays. */
+    const put = (next: ModelChoice | null, now?: ModelChoice) => edit(home, saved => now && !(saved[what] && same(saved[what], now)) ? null : backup ? { backup: next } : { decider: next });
     const deciders = rack === what ? relay.deciders.filter(item => item.enabled && item.status !== 'deprecated').map(rated(home)) : [], cheapest = cheapestDecider(deciders);
     return [
       choice ? b.strip({
         key: what, mode: 'decider', slot: backup ? 'B' : 'D', slotHelp: backup ? 'The backup decider, asked when the decider gives no answer' : 'The decider', choice, off: !model, figures: model ? figuresOf(model, scoreOf(home, model), choice.variant) : null,
-        second: [effortOf(what, the, choice, model ?? undefined, () => false, variant => put({ ...choice, variant })), !model && b.stamp('unavailable', 'alert', GONE),
+        second: [effortOf(what, the, choice, model ?? undefined, () => false, variant => put({ ...choice, variant }, choice)), !model && b.stamp('unavailable', 'alert', GONE),
           b.link(`relay-open-${what}`, `${rack === what ? 'Keep this' : 'Change the'} ${what}`, 'decider', () => rack === what ? closeRack() : openRack(what)), ui.spacer()],
-        remove: b.cross(`Remove ${the} ${choice.providerID} / ${choice.id}`, () => put(null)),
+        remove: b.cross(`Remove ${the} ${choice.providerID} / ${choice.id}`, () => put(null, choice)),
       }) : rack !== what && b.slot(`relay-open-${what}`, backup ? 'Choose a backup decider' : 'Choose a decider', 'decider', !backup, () => openRack(what)),
       ...(rack === what ? [b.say(CHEAP), rackOf(b, `Choose ${the}`, deciders, {
         action: 'Use', name: item => `Use ${item.name} from ${item.providerID} as ${the}`, can: item => !isModel(settings.decider, item) && !(backup && isModel(settings.backup, item)),
@@ -222,7 +227,11 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
         // The model and which of its strips this is, not its effort: a strip that keeps its key keeps the keyboard when the effort changes.
         key: `${choice.providerID}/${choice.id} ${list.slice(0, at).filter(item => isModel(item, choice)).length}`, mode, slot: String(at + 1), slotHelp: at ? `Slot ${at + 1}` : 'First: used when no line fits', choice, off: gone(choice), arrives: added === `${mode} ${modelName(choice)}`, figures: model ? figuresOf(model, scoreOf(home, model), choice.variant) : null,
         second: [
-          effortOf(`${mode}-${at}`, `${shown} in ${name}`, choice, model, variant => list.some(item => same(item, { ...choice, variant })), variant => editList(home, mode, items => items.map(item => same(item, choice) ? { ...item, variant } : item))),
+          effortOf(`${mode}-${at}`, `${shown} in ${name}`, choice, model, variant => list.some(item => same(item, { ...choice, variant })), variant => {
+            // What stands in the line goes along.
+            lineOf(home, mode, { ...choice, variant }).editor.SetText(line.editor.Text());
+            editList(home, mode, items => items.map(item => same(item, choice) ? { ...item, variant } : item));
+          }),
           gone(choice) && b.stamp('unavailable', 'alert', GONE), stamp ? b.stamp(stamp.replace(/^Relay: | \(.*\)$/g, ''), mode, stamp) : null,
           b.ruled(line.editor, mode, { label: `What ${shown} is for in ${name}`, placeholder: 'Use it for…', onSubmit: line.save }),
         ],
@@ -242,12 +251,12 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
         action: 'Add', name: model => `Add ${model.name} from ${model.providerID} to ${name}`, can: model => nextEffort(list, model) !== undefined,
         mark: model => `${model.capabilities.tools ? '' : ' · no tools'}${inList(model) ? ' · in the list' : ''}`, tip: model => inList(model) ? 'Adds it once more, with another effort' : undefined,
         // It goes in with the default effort, or with the first effort that is not in the list yet; the effort is changed on its strip.
-        pick: model => editList(home, mode, items => {
-          const variant = nextEffort(items, model); if (variant === undefined) return items;
+        pick: model => {
+          const variant = nextEffort(list, model); if (variant === undefined) return;
           const choice = { providerID: model.providerID, id: model.id, variant, useFor: '' };
           added = `${mode} ${modelName(choice)}`;
-          return [...items, choice];
-        }),
+          editList(home, mode, items => items.some(item => same(item, choice)) ? items : [...items, choice]);
+        },
       }),
     ]);
   };
@@ -273,9 +282,9 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
   };
 
   const draw = (b: Board, home: Home) => {
-    const { relay, models } = home, { ink, ink2 } = b.c, code = (text: string) => ({ text, mono: true, weight: 600, color: ink }), told = relay?.settings.decider?.providerID ?? null, backup = relay?.settings.backup?.providerID ?? null;
+    const { models } = home, relay = home.relay && { ...home.relay, settings: soon(home, home.relay) }, { ink, ink2 } = b.c, code = (text: string) => ({ text, mono: true, weight: 600, color: ink }), told = relay?.settings.decider?.providerID ?? null, backup = relay?.settings.backup?.providerID ?? null;
     const drawer = (title: string, sub: string | undefined, body: () => (UiNode | null | false)[]) => b.fold({ title, sub }, open.has(title), () => turn(title), body);
-    const sends = `What it sends to ${toldTo(told, backup)}`;
+    const sends = `What it sends to ${toldTo(told, backup)}`, wrong = home.refused ?? (home.missing && !home.error ? `Could not load the models: ${home.missing}` : null);
     const source = !home.scores ? 'Index: loading…' : !home.scores.source ? `Index: not shown (${home.scores.note}).`
       : `Index: ${home.scores.source}. For a model with efforts it is the highest effort's score; lower efforts score less.${home.scores.note ? ` (${home.scores.note})` : ''}`;
     return b.page('Relay', null, [
@@ -296,7 +305,6 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
         costStrip(b, home.spend),
         ui.row({ w: 'full', pl: 38, pr: 16, gap: 6 }, [b.label('model', { grow: 1 }), ...b.headings()]),
         ...BAYS.map(([mode, what]) => bayOf(b, home, relay, mode, what)),
-        home.refused ? b.note('bad', home.refused) : null,
         ui.col({ w: 'full', gap: 4 }, [
           drawer('Recent choices', `${home.decisions.length} of the last 20`, () => [home.decisions.length ? logOf(b, home.decisions) : b.say('No /relay message yet.')]),
           drawer('Prices from Artificial Analysis', relay.priceKey ? 'key saved' : 'no key', () => [
@@ -305,17 +313,18 @@ export function relayPanel(ctx: WindowContext, { ask, fresh, outdate, changed, p
           drawer('Review rules', 'added to every review', () => [b.paper({}, [ui.text(reviewRules, { size: 11.5, mono: true, lineHeight: 17, color: ink2, wrap: true, selectable: true, w: 'full' })])]),
         ]),
       ] : []),
-    ], ui.row({ w: 'full', px: 14, py: 7, gap: 8, align: 'center' }, [
-      ui.text(`${models ? `${models.length} model${models.length === 1 ? '' : 's'} available` : home.waiting ? 'Loading…' : 'No models loaded'}${saves ? ' · saving…' : ''}`, { size: 11.5, color: ink2, role: 'status' }), ui.spacer(),
+    ], ui.col({ w: 'full' }, [wrong ? ui.row({ w: 'full', px: 12, pt: 8 }, [b.note('bad', wrong)]) : null, ui.row({ w: 'full', px: 14, py: 7, gap: 8, align: 'center' }, [
+      ui.text(`${models ? `${models.length} model${models.length === 1 ? '' : 's'} available` : home.waiting ? 'Loading…' : 'No models loaded'}${home.edits.length ? ' · saving…' : ''}`, { size: 11.5, color: ink2, role: 'status' }), ui.spacer(),
       ui.text(versionLabel, { size: 11.5, mono: true, color: ink2, help: 'The Relay version this panel runs' }), b.button('Refresh', () => load(home), { icon: 'refresh' }),
-    ]));
+    ])]));
   };
 
   return {
     render: (view: View, props: PanelProps) => {
       const home = homeOf(props);
       if (!home.asked) { home.asked = true; task.defer(load, home); }
-      return view.Memo('relay', `${changed.Version()} ${view.dark} ${home.server} ${home.directory}`, () => draw(board(view.dark), home));
+      // A moved text cursor or a selection is no event: only the version of its field tells.
+      return view.Memo('relay', `${changed.Version()} ${fields.map(item => item.Version()).join()} ${view.dark} ${home.server} ${home.directory}`, () => draw(board(view.dark), home));
     },
     /** The panel came to the front, or shows another chat. */
     load: (chat: Chat) => load(homeOf(chat)),
